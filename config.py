@@ -10,7 +10,10 @@ BOT_TOKEN = os.getenv("BOT_TOKEN")
 UPI_ID = os.getenv("UPI_ID", "growthindia299@oksbi")
 CHANNEL_ID = int(os.getenv("CHANNEL_ID", "-1003758981914"))
 ADMIN_ID = int(os.getenv("ADMIN_ID", "8281475034"))
+
+# यहाँ अपना प्रूफ चैनल लिंक और डिलीवरी लिंक बदलो
 PROOF_LINK = "https://t.me/+TZJyqcvIOtdmMDM1"
+DELIVERY_LINK = "https://t.me/your_channel_link"
 
 IMG1_URL = "https://raw.githubusercontent.com/growthindia299-cell/pom_bot/main/images/image1.jpg"
 IMG2_URL = "https://raw.githubusercontent.com/growthindia299-cell/pom_bot/main/images/image2.jpeg"
@@ -28,7 +31,9 @@ CREATE TABLE IF NOT EXISTS users (
 """)
 conn.commit()
 
-# ========== 8 प्लान (अलग-अलग नाम और कीमत, कोई % OFF नहीं) ==========
+# ==========================================================
+# ⚠️ पैकेज का नाम और कीमत यहाँ बदलो (बटन अपने आप बदल जाएंगे)
+# ==========================================================
 PLANS = [
     {"price": 79,  "name": "BOLD VIDEO PACK COLLECTION",   "desc": "Full Collection Access"},
     {"price": 69,  "name": "WHITE VIDEO PACK COLLECTION",  "desc": "Single Video Collection"},
@@ -59,6 +64,7 @@ TRACKED_MSGS = {}
 PENDING_PHOTO = {}
 PENDING_NAME = {}
 PENDING_AMOUNT = {}
+PENDING_PKG = {}
 
 def track_msg(user_id, chat_id, msg_id):
     TRACKED_MSGS.setdefault(user_id, []).append((chat_id, msg_id))
