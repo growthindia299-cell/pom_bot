@@ -7,9 +7,9 @@ from telegram.ext import (
     MessageHandler, filters, ContextTypes
 )
 from config import (
-    BOT_TOKEN, UPI_ID, CHANNEL_ID, ADMIN_ID, PROOF_LINK,
+    BOT_TOKEN, UPI_ID, CHANNEL_ID, ADMIN_ID, PROOF_LINK, DELIVERY_LINK,
     IMG1_URL, IMG2_URL, conn, cur, PLANS, HOW_TO_BUY_TEXT,
-    LAST_CB, TRACKED_MSGS, PENDING_PHOTO, PENDING_NAME, PENDING_AMOUNT,
+    LAST_CB, TRACKED_MSGS, PENDING_PHOTO, PENDING_NAME, PENDING_AMOUNT, PENDING_PKG,
     track_msg, reset_cleanup, generate_qr
 )
 
@@ -28,8 +28,9 @@ async def delete_all_tracked(user_id, context):
 def build_plans_keyboard():
     keyboard = []
     for idx, plan in enumerate(PLANS):
+        btn_text = f"{plan['name']} (₹{plan['price']})"
         keyboard.append([InlineKeyboardButton(
-            f"₹{plan['price']} ({plan['discount']}% OFF)",
+            btn_text,
             callback_data=f"plan|{idx}"
         )])
     keyboard.append([
@@ -42,9 +43,9 @@ def build_plans_keyboard():
 # ========== मुख्य प्लान लिस्ट ==========
 async def send_plan_list(chat_id, first_name, context):
     text = (
-        f"🎬 <b>🔥 🥇 𝐏𝐑𝐄𝐌𝐈𝐔𝐌 𝐀𝐃𝐔𝐋𝐓 𝐂𝐎𝐋𝐋𝐄𝐂𝐓𝐈𝐎𝐍  😋 INDIAN DESI 😋 PUNJABI  😋</b>\n"
-        f"📦 <b>𝟭 𝗟𝗮𝗸𝗵+ 𝘃𝗶𝗱𝗲𝗼𝘀 𝗔𝘁 𝗷𝘂𝘀𝘁 ₹299/- 🛒 𝐀𝐥𝐥 𝐂𝐚𝐭𝐞𝐠𝐨𝐫𝐢𝐞𝐬 𝐢𝐧 𝐎𝐧𝐞 𝐏𝐚𝐜𝐤𝐚𝐠𝐞</b>\n"
-        f"🔥 <b>𝑮𝑶 𝑨𝑵𝑫 𝑬𝑵𝑱𝑶𝒀 𝑾𝑨𝑻𝑪𝑯 𝑵𝑶𝑾</b>\n\n"
+        f"🎬 <b>Top Indian Collection</b>\n"
+        f"📦 <b>1 Lakh Pack Collection Upload</b>\n"
+        f"🔥 <b>Go and Enjoy Watch Now</b>\n\n"
         f"👋 Hello <b>{first_name}</b>\n\n"
         f"👇 <b>Choose a Plan Below</b> 👇\n"
         f"💥 💥 💥"
@@ -77,21 +78,19 @@ async def send_start_content(chat_id, first_name, context):
 
     await send_plan_list(chat_id, first_name, context)
 
-# ========== प्लान डिटेल (हर बटन का अलग नाम) ==========
+# ========== प्लान डिटेल ==========
 async def send_plan_detail(chat_id, idx, context):
     plan = PLANS[idx]
     real = plan["price"]
-    disc = plan["discount"]
     pname = plan["name"]
     pdesc = plan["desc"]
 
     text = (
         f"━━━━━━━━━━━━━━━\n"
-        f"🔥 <b>{disc}% OFF</b>\n"
         f"✨ <b>{pname}</b> ✨\n"
         f"━━━━━━━━━━━━━━━\n"
         f"📌 {pdesc}\n"
-        f"💰 Price: <b>₹{real}</b> ({disc}% OFF)\n"
+        f"💰 Price: <b>₹{real}</b>\n"
         f"━━━━━━━━━━━━━━━\n\n"
         f"⬇️ <b>Neeche tap karke pay karein aur turant apna ID paayein!</b>"
     )
@@ -144,12 +143,10 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         idx = int(data.split("|")[1])
         plan = PLANS[idx]
         real = plan["price"]
-        disc = plan["discount"]
         pname = plan["name"]
 
         qr_buf = generate_qr(real)
         caption = (
-            f"🔥 <b>{disc}% OFF</b>\n"
             f"✨ <b>{pname}</b> ✨\n"
             f"━━━━━━━━━━━━━━━\n"
             f"💳 <b>Scan & Pay Securely</b> ✨\n"
@@ -179,6 +176,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         pname = plan["name"]
 
         context.user_data["pending_amount"] = real
+        context.user_data["pending_pkg"] = pname
         context.user_data["awaiting_screenshot"] = True
         text = (
             f"📱 <b>Kripya apna payment screenshot ab bhejein</b>\n\n"
@@ -253,16 +251,19 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if context.user_data.get("awaiting_screenshot") and update.message.photo:
         amount = context.user_data.get("pending_amount", "N/A")
+        pkg = context.user_data.get("pending_pkg", "N/A")
         photo = update.message.photo[-1]
         PENDING_PHOTO[user.id] = photo.file_id
         PENDING_NAME[user.id] = user.first_name
         PENDING_AMOUNT[user.id] = amount
+        PENDING_PKG[user.id] = pkg
 
         caption = (
             f"🆕 <b>New Payment Verification Request</b>\n\n"
             f"👤 User: {user.first_name}\n"
             f"🆔 ID: <code>{user.id}</code>\n"
             f"📛 Username: @{user.username or 'N/A'}\n"
+            f"📦 Package: {pkg}\n"
             f"💰 Amount: ₹{amount}\n\n"
             f"⬇️ <b>Approve ya Reject karein</b>"
         )
@@ -306,7 +307,7 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     amount = parts[2]
 
     if action == "approve":
-        link = "https://t.me/your_channel_link"  # ⚠️ अपना असली लिंक यहाँ डालें
+        link = DELIVERY_LINK
         try:
             await context.bot.send_message(
                 chat_id=user_id,
@@ -328,12 +329,14 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         all_users = cur.fetchall()
         photo_id = PENDING_PHOTO.get(user_id)
         buyer_name = PENDING_NAME.get(user_id, "User")
+        pkg = PENDING_PKG.get(user_id, "")
         notif_caption = (
             f"🎉 <b>अभी-अभी एक यूज़र ने सर्विस खरीदी है!</b>\n\n"
             f"👤 <b>Buyer:</b> {buyer_name}\n"
+            f"📦 <b>Package:</b> {pkg}\n"
             f"💰 <b>Plan Price:</b> ₹{amount}\n"
             f"✅ <b>Status:</b> Payment Verified\n\n"
-            f"👇 <b>आप भी अभी खरीदें — नीचे प्राइस पर टैप करें!</b>"
+            f"👇 <b>आप भी अभी खरीदें — नीचे प्लान पर टैप करें!</b>"
         )
         broadcast_kb = build_plans_keyboard()
 
