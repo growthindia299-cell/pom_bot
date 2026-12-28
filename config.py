@@ -28,16 +28,17 @@ CREATE TABLE IF NOT EXISTS users (
 """)
 conn.commit()
 
-# ========== 8 यूनिक प्लान: (Real Price, Discount%) ==========
+# ========== 8 प्लान (हर बटन का अलग नाम और डिटेल) ==========
+# ⚠️ यहाँ "name" और "desc" में अपने हिसाब से पैकेज का नाम बदल लेना
 PLANS = [
-    (79, 20),
-    (69, 20),
-    (179, 40),
-    (169, 50),
-    (300, 35),
-    (98, 35),
-    (149, 45),
-    (208, 35),
+    {"price": 79, "discount": 20, "name": "FULL VIDEO PACK ZIP FILE", "desc": "Full Collection Access"},
+    {"price": 69, "discount": 20, "name": "SINGLE VIDEO PACK ZIP FILE", "desc": "Single Video Collection"},
+    {"price": 179, "discount": 40, "name": "PREMIUM VIDEO COLLECTION", "desc": "Premium Pack Access"},
+    {"price": 169, "discount": 50, "name": "VIP VIDEO BUNDLE PACK", "desc": "VIP Collection Access"},
+    {"price": 300, "discount": 35, "name": "ALL VIDEOS MEGA PACK", "desc": "All Videos Full Access"},
+    {"price": 98, "discount": 35, "name": "TRENDING VIRAL PACK", "desc": "Trending Videos Access"},
+    {"price": 149, "discount": 45, "name": "EXCLUSIVE HIT COLLECTION", "desc": "Exclusive Hits Access"},
+    {"price": 208, "discount": 35, "name": "COMPLETE HD VIDEO PACK", "desc": "Complete HD Access"},
 ]
 
 # ========== How to Buy (एक ही बार में पूरा गाइड) ==========
