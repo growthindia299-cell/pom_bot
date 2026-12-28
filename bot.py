@@ -49,7 +49,7 @@ def build_plans_keyboard():
     keyboard.append([InlineKeyboardButton("📸 PROOF", url=PROOF_LINK)])
     return keyboard
 
-# ========== मुख्य प्लान लिस्ट (तुम्हारा कस्टम स्टाइल टेक्स्ट) ==========
+# ========== मुख्य प्लान लिस्ट ==========
 async def send_plan_list(chat_id, first_name, context):
     text = (
         f"🎬 <b> 🥇 𝐏𝐑𝐄𝐌𝐈𝐔𝐌  𝐂𝐎𝐋𝐋𝐄𝐂𝐓𝐈𝐎𝐍  😋</b>\n"
@@ -521,11 +521,11 @@ def main():
 
     app.add_handler(CallbackQueryHandler(
         button_callback,
-        pattern="^(plan\||pay\||ver\||mainmenu|howtobuy|support|shop_now|see_now)"
+        pattern=r"^(plan\||pay\||ver\||mainmenu|howtobuy|support|shop_now|see_now)"
     ))
     app.add_handler(CallbackQueryHandler(
         admin_action,
-        pattern="^(approve\||reject\||reply_user\|)"
+        pattern=r"^(approve\||reject\||reply_user\|)"
     ))
     app.add_handler(MessageHandler(filters.PHOTO | filters.TEXT, handle_message))
 
