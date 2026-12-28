@@ -28,24 +28,23 @@ CREATE TABLE IF NOT EXISTS users (
 """)
 conn.commit()
 
-# ========== 8 प्लान (हर बटन का अलग नाम और डिटेल) ==========
-# ⚠️ यहाँ "name" और "desc" में अपने हिसाब से पैकेज का नाम बदल लेना
+# ========== 8 प्लान (अलग-अलग नाम और कीमत, कोई % OFF नहीं) ==========
 PLANS = [
-    {"price": 79, "discount": 20, "name": "FULL VIDEO PACK ZIP FILE", "desc": "Full Collection Access"},
-    {"price": 69, "discount": 20, "name": "SINGLE VIDEO PACK ZIP FILE", "desc": "Single Video Collection"},
-    {"price": 179, "discount": 40, "name": "PREMIUM VIDEO COLLECTION", "desc": "Premium Pack Access"},
-    {"price": 169, "discount": 50, "name": "VIP VIDEO BUNDLE PACK", "desc": "VIP Collection Access"},
-    {"price": 300, "discount": 35, "name": "ALL VIDEOS MEGA PACK", "desc": "All Videos Full Access"},
-    {"price": 98, "discount": 35, "name": "TRENDING VIRAL PACK", "desc": "Trending Videos Access"},
-    {"price": 149, "discount": 45, "name": "EXCLUSIVE HIT COLLECTION", "desc": "Exclusive Hits Access"},
-    {"price": 208, "discount": 35, "name": "COMPLETE HD VIDEO PACK", "desc": "Complete HD Access"},
+    {"price": 79,  "name": "BOLD VIDEO PACK COLLECTION",   "desc": "Full Collection Access"},
+    {"price": 69,  "name": "WHITE VIDEO PACK COLLECTION",  "desc": "Single Video Collection"},
+    {"price": 179, "name": "GREY VIDEO PACK COLLECTION",   "desc": "Premium Pack Access"},
+    {"price": 169, "name": "BLACK VIDEO PACK COLLECTION",  "desc": "VIP Collection Access"},
+    {"price": 300, "name": "GOLD VIDEO PACK COLLECTION",   "desc": "All Videos Full Access"},
+    {"price": 98,  "name": "SILVER VIDEO PACK COLLECTION", "desc": "Trending Videos Access"},
+    {"price": 149, "name": "RED VIDEO PACK COLLECTION",    "desc": "Exclusive Hits Access"},
+    {"price": 208, "name": "BLUE VIDEO PACK COLLECTION",   "desc": "Complete HD Access"},
 ]
 
 # ========== How to Buy (एक ही बार में पूरा गाइड) ==========
 HOW_TO_BUY_TEXT = (
     "📖 <b>How to Buy — पूरा तरीका</b>\n"
     "━━━━━━━━━━━━━━━\n\n"
-    "1️⃣ नीचे दिए गए प्लान्स में से अपना पसंदीदा प्लान चुनें और टैप करें (जैसे ₹79, ₹69, ₹179...).\n\n"
+    "1️⃣ नीचे दिए गए प्लान्स में से अपना पसंदीदा प्लान चुनें और टैप करें।\n\n"
     "2️⃣ प्लान खुलने पर <b>💳 Pay Now • Secure UPI</b> बटन पर टैप करें।\n\n"
     "3️⃣ QR कोड और UPI ID (<code>growthindia299@oksbi</code>) दिखेगी। किसी भी UPI ऐप (GPay, PhonePe, Paytm) से QR स्कैन करें या UPI ID पर पेमेंट करें। राशि अपने आप भर जाएगी।\n\n"
     "4️⃣ पेमेंट करने के बाद उसका <b>Screenshot</b> लें। ध्यान रखें कि Transaction ID साफ दिख रही हो।\n\n"
