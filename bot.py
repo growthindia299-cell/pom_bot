@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS users (
 """)
 conn.commit()
 
-# ========== प्लान डेटा (8 यूनिक प्लान) ==========
+# ========== प्लान डेटा ==========
+# (लेबल, असली कीमत, पुरानी/MRP कीमत, छूट%)
 UNIQUE_PLANS = [
     ("₹99", 79, 99, 20),
     ("₹79", 79, 99, 20),
@@ -63,11 +64,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     conn.commit()
 
-    # तुम्हारे GitHub रिपॉजिटरी के सही इमेज URL
     img1_url = "https://raw.githubusercontent.com/growthindia299-cell/pom_bot/main/images/image1.jpg"
     img2_url = "https://raw.githubusercontent.com/growthindia299-cell/pom_bot/main/images/image2.jpeg"
 
-    # इमेज डाउनलोड करके बाइट स्ट्रीम के रूप में भेजें
     try:
         img1_resp = requests.get(img1_url, timeout=15)
         img1_resp.raise_for_status()
@@ -88,25 +87,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"💥 💥 💥"
     )
 
+    # सभी 8 प्राइस बटन एक-एक करके अलग लाइन में
     keyboard = []
-    row1 = []
-    for i in range(4):
-        label, real, cross, disc = UNIQUE_PLANS[i]
-        row1.append(InlineKeyboardButton(
-            f"₹{cross} → ₹{real} ({disc}% OFF)",
-            callback_data=f"plan_{real}_{cross}_{disc}"
-        ))
-    keyboard.append(row1)
+    for label, real, cross, disc in UNIQUE_PLANS:
+        # बटन टेक्स्ट में स्ट्राइक नहीं दिखता, इसलिए साफ़ टेक्स्ट
+        btn_text = f"₹{cross} → ₹{real}  ({disc}% OFF)"
+        keyboard.append([InlineKeyboardButton(btn_text, callback_data=f"plan_{real}_{cross}_{disc}")])
 
-    row2 = []
-    for i in range(4, 8):
-        label, real, cross, disc = UNIQUE_PLANS[i]
-        row2.append(InlineKeyboardButton(
-            f"₹{cross} → ₹{real} ({disc}% OFF)",
-            callback_data=f"plan_{real}_{cross}_{disc}"
-        ))
-    keyboard.append(row2)
-
+    # नीचे वाले बटन
     keyboard.append([
         InlineKeyboardButton("📖 How to Buy", callback_data="howtobuy"),
         InlineKeyboardButton("🆘 Support", callback_data="support")
@@ -132,18 +120,19 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         discount = int(parts[3])
         save = cross_price - real_price
 
+        # HTML से स्ट्राइक लाइन दिखाएँ
         text = (
             f"━━━━━━━━━━━━━━━\n"
-            f"🔥 *{discount}% OFF*\n"
-            f"🏷 MRP: ₹{cross_price} → ₹{real_price}\n"
+            f"🔥 <b>{discount}% OFF</b>\n"
+            f"🏷 MRP: <s>₹{cross_price}</s> → <b>₹{real_price}</b>\n"
             f"💸 You Save: ₹{save} ({discount}% OFF)\n"
             f"━━━━━━━━━━━━━━━\n\n"
-            f"✨ *1 Lakh Pack Collection* ✨\n"
+            f"✨ <b>1 Lakh Pack Collection</b> ✨\n"
             f"━━━━━━━━━━━━━━━\n"
             f"📌 Full Collection Access\n"
-            f"💰 Price: ₹{cross_price} → *₹{real_price}* ({discount}% OFF)\n"
+            f"💰 Price: <s>₹{cross_price}</s> → <b>₹{real_price}</b> ({discount}% OFF)\n"
             f"━━━━━━━━━━━━━━━\n\n"
-            f"⬇️ *Neeche tap karke pay karein aur turant apna ID paayein!*"
+            f"⬇️ <b>Neeche tap karke pay karein aur turant apna ID paayein!</b>"
         )
 
         keyboard = [
@@ -151,7 +140,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("🔙 Back", callback_data="back_to_plans")]
         ]
         await query.edit_message_text(
-            text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="Markdown"
+            text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="HTML"
         )
 
     elif data.startswith("pay_"):
@@ -164,17 +153,17 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         qr_buf = generate_qr(real_price)
 
         caption = (
-            f"🔥 *{discount}% OFF*\n"
-            f"🏷 MRP: ₹{cross_price} → ₹{real_price}  (You Save ₹{save})\n"
+            f"🔥 <b>{discount}% OFF</b>\n"
+            f"🏷 MRP: <s>₹{cross_price}</s> → ₹{real_price}  (You Save ₹{save})\n"
             f"━━━━━━━━━━━━━━━\n"
-            f"💳 *Scan & Pay Securely* ✨\n"
+            f"💳 <b>Scan & Pay Securely</b> ✨\n"
             f"━━━━━━━━━━━━━━━\n"
-            f"💰 Amount: *₹{real_price}*\n"
-            f"💳 UPI: `{UPI_ID}`\n"
+            f"💰 Amount: <b>₹{real_price}</b>\n"
+            f"💳 UPI: <code>{UPI_ID}</code>\n"
             f"━━━━━━━━━━━━━━━\n\n"
             f"📱 Kisi bhi UPI app se ye QR scan karein\n"
             f"✔️ Amount ₹{real_price} automatically fill ho jayega\n"
-            f"📱 Payment ke baad *Verify Payment* par tap karein aur screenshot bhejein"
+            f"📱 Payment ke baad <b>Verify Payment</b> par tap karein aur screenshot bhejein"
         )
 
         keyboard = [
@@ -187,7 +176,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             photo=qr_buf,
             caption=caption,
             reply_markup=InlineKeyboardMarkup(keyboard),
-            parse_mode="Markdown"
+            parse_mode="HTML"
         )
 
     elif data.startswith("verify_"):
@@ -196,13 +185,13 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting_screenshot"] = True
 
         text = (
-            f"📱 *Kripya apna payment screenshot ab bhejein*\n\n"
+            f"📱 <b>Kripya apna payment screenshot ab bhejein</b>\n\n"
             f"Dhyan rakhein ki transaction ID saaf dikh rahi ho.\n\n"
             f"💰 Amount: ₹{amount}"
         )
         keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="cancel_verify")]]
         await query.edit_message_text(
-            text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="Markdown"
+            text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="HTML"
         )
 
     elif data == "back_to_plans":
@@ -233,12 +222,12 @@ async def handle_screenshot(update: Update, context: ContextTypes.DEFAULT_TYPE):
     photo = update.message.photo[-1]
 
     caption = (
-        f"🆕 *New Payment Verification Request*\n\n"
+        f"🆕 <b>New Payment Verification Request</b>\n\n"
         f"👤 User: {user.first_name}\n"
-        f"🆔 ID: `{user.id}`\n"
+        f"🆔 ID: <code>{user.id}</code>\n"
         f"📛 Username: @{user.username or 'N/A'}\n"
         f"💰 Amount: ₹{amount}\n\n"
-        f"⬇️ *Approve ya Reject karein*"
+        f"⬇️ <b>Approve ya Reject karein</b>"
     )
 
     keyboard = [
@@ -253,7 +242,7 @@ async def handle_screenshot(update: Update, context: ContextTypes.DEFAULT_TYPE):
         photo=photo.file_id,
         caption=caption,
         reply_markup=InlineKeyboardMarkup(keyboard),
-        parse_mode="Markdown"
+        parse_mode="HTML"
     )
 
     await update.message.reply_text(
@@ -277,24 +266,23 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     amount = parts[2]
 
     if action == "approve":
-        # ⚠️ यहाँ अपना असली डिलीवरी लिंक डालें
-        link = "https://t.me/your_channel_link"
+        link = "https://t.me/your_channel_link"  # ⚠️ यहाँ अपना लिंक डालें
         try:
             await context.bot.send_message(
                 chat_id=user_id,
                 text=(
-                    f"🎉 *Payment Approved!*\n\n"
+                    f"🎉 <b>Payment Approved!</b>\n\n"
                     f"💰 Amount: ₹{amount}\n"
-                    f"🔗 *Aapka Link:* {link}\n\n"
+                    f"🔗 <b>Aapka Link:</b> {link}\n\n"
                     f"Enjoy! 🎬"
                 ),
-                parse_mode="Markdown"
+                parse_mode="HTML"
             )
         except Exception:
             pass
         await query.edit_message_caption(
-            caption=query.message.caption + "\n\n✅ *APPROVED*",
-            parse_mode="Markdown"
+            caption=query.message.caption + "\n\n✅ <b>APPROVED</b>",
+            parse_mode="HTML"
         )
 
     elif action == "reject":
@@ -302,17 +290,17 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await context.bot.send_message(
                 chat_id=user_id,
                 text=(
-                    f"❌ *Payment Rejected*\n\n"
+                    f"❌ <b>Payment Rejected</b>\n\n"
                     f"💰 Amount: ₹{amount}\n"
                     f"Aapka payment verify nahi ho paya. Kripya sahi screenshot bhejein ya support se contact karein."
                 ),
-                parse_mode="Markdown"
+                parse_mode="HTML"
             )
         except Exception:
             pass
         await query.edit_message_caption(
-            caption=query.message.caption + "\n\n❌ *REJECTED*",
-            parse_mode="Markdown"
+            caption=query.message.caption + "\n\n❌ <b>REJECTED</b>",
+            parse_mode="HTML"
         )
 
 # ========== /users कमांड (सिर्फ एडमिन) ==========
@@ -328,14 +316,14 @@ async def users_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Abhi tak koi user ne start nahi kiya.")
         return
 
-    text = f"📊 *Total Users: {len(rows)}*\n\n"
+    text = f"📊 <b>Total Users: {len(rows)}</b>\n\n"
     for i, (uid, name, uname, ts) in enumerate(rows[:50], 1):
-        text += f"{i}. {name} | @{uname or 'N/A'} | `{uid}`\n"
+        text += f"{i}. {name} | @{uname or 'N/A'} | <code>{uid}</code>\n"
 
     if len(rows) > 50:
         text += f"\n... aur {len(rows)-50} users"
 
-    await update.message.reply_text(text, parse_mode="Markdown")
+    await update.message.reply_text(text, parse_mode="HTML")
 
 # ========== मेन ==========
 def main():
