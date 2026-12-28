@@ -1,6 +1,7 @@
 import os
 import io
 import sqlite3
+import requests
 import qrcode
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
@@ -29,20 +30,7 @@ CREATE TABLE IF NOT EXISTS users (
 """)
 conn.commit()
 
-# ========== प्लान डेटा ==========
-# (बटन टेक्स्ट, असली कीमत, क्रॉस कीमत, छूट%)
-PLANS = [
-    ("₹99", 79, 99, 20),
-    ("₹79", 79, 99, 20),
-    ("₹199", 179, 299, 40),
-    ("₹299", 179, 299, 40),
-    ("₹599", 300, 599, 50),
-    ("₹150", 98, 150, 35),
-    ("₹270", 149, 270, 45),
-    ("₹320", 208, 320, 35),
-]
-
-# यूनिक प्लान (डुप्लीकेट हटाकर) - बटन के लिए
+# ========== प्लान डेटा (8 यूनिक प्लान) ==========
 UNIQUE_PLANS = [
     ("₹99", 79, 99, 20),
     ("₹79", 79, 99, 20),
@@ -56,7 +44,6 @@ UNIQUE_PLANS = [
 
 # ========== QR जनरेटर ==========
 def generate_qr(amount: int) -> io.BytesIO:
-    """UPI QR कोड बनाएं"""
     upi_link = f"upi://pay?pa={UPI_ID}&pn=GrowthIndia&am={amount}&cu=INR"
     qr = qrcode.QRCode(version=1, box_size=10, border=5)
     qr.add_data(upi_link)
@@ -70,21 +57,28 @@ def generate_qr(amount: int) -> io.BytesIO:
 # ========== /start ==========
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    # यूज़र सेव करें
     cur.execute(
         "INSERT OR REPLACE INTO users (user_id, first_name, username) VALUES (?, ?, ?)",
         (user.id, user.first_name, user.username or "")
     )
     conn.commit()
 
-    # 2 इमेज भेजें (URL को अपनी इमेज से बदलें)
-    img1 = "https://raw.githubusercontent.com/your-username/your-repo/main/images/image1.jpg"
-    img2 = "https://raw.githubusercontent.com/your-username/your-repo/main/images/image2.jpg"
+    # तुम्हारे GitHub रिपॉजिटरी के सही इमेज URL
+    img1_url = "https://raw.githubusercontent.com/growthindia299-cell/pom_bot/main/images/image1.jpg"
+    img2_url = "https://raw.githubusercontent.com/growthindia299-cell/pom_bot/main/images/image2.jpeg"
 
-    await update.message.reply_photo(photo=img1)
-    await update.message.reply_photo(photo=img2)
+    # इमेज डाउनलोड करके बाइट स्ट्रीम के रूप में भेजें
+    try:
+        img1_resp = requests.get(img1_url, timeout=15)
+        img1_resp.raise_for_status()
+        await update.message.reply_photo(photo=img1_resp.content)
 
-    # मुख्य मैसेज
+        img2_resp = requests.get(img2_url, timeout=15)
+        img2_resp.raise_for_status()
+        await update.message.reply_photo(photo=img2_resp.content)
+    except Exception:
+        await update.message.reply_text("⚠️ Image load nahi ho payi, thodi der baad try karein.")
+
     text = (
         f"🎬 *Top Indian Collection*\n"
         f"📦 *1 Lakh Pack Collection Upload*\n"
@@ -94,41 +88,36 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"💥 💥 💥"
     )
 
-    # बटन कीबोर्ड बनाएं
     keyboard = []
-    # पहली 4 बटन एक लाइन में
     row1 = []
     for i in range(4):
         label, real, cross, disc = UNIQUE_PLANS[i]
         row1.append(InlineKeyboardButton(
-            f"₹{cross} → ₹{real} ({disc}% OFF)", 
+            f"₹{cross} → ₹{real} ({disc}% OFF)",
             callback_data=f"plan_{real}_{cross}_{disc}"
         ))
     keyboard.append(row1)
 
-    # अगले 4 बटन एक लाइन में
     row2 = []
     for i in range(4, 8):
         label, real, cross, disc = UNIQUE_PLANS[i]
         row2.append(InlineKeyboardButton(
-            f"₹{cross} → ₹{real} ({disc}% OFF)", 
+            f"₹{cross} → ₹{real} ({disc}% OFF)",
             callback_data=f"plan_{real}_{cross}_{disc}"
         ))
     keyboard.append(row2)
 
-    # How to buy + Support
     keyboard.append([
         InlineKeyboardButton("📖 How to Buy", callback_data="howtobuy"),
         InlineKeyboardButton("🆘 Support", callback_data="support")
     ])
-
-    # PROOF बटन
     keyboard.append([
         InlineKeyboardButton("📸 PROOF", callback_data="proof")
     ])
 
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    await update.message.reply_text(text, reply_markup=reply_markup, parse_mode="Markdown")
+    await update.message.reply_text(
+        text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="Markdown"
+    )
 
 # ========== बटन कॉलबैक ==========
 async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -143,7 +132,6 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         discount = int(parts[3])
         save = cross_price - real_price
 
-        # प्लान डिटेल मैसेज
         text = (
             f"━━━━━━━━━━━━━━━\n"
             f"🔥 *{discount}% OFF*\n"
@@ -162,7 +150,9 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("💳 Pay Now • Secure UPI", callback_data=f"pay_{real_price}_{cross_price}_{discount}")],
             [InlineKeyboardButton("🔙 Back", callback_data="back_to_plans")]
         ]
-        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="Markdown")
+        await query.edit_message_text(
+            text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="Markdown"
+        )
 
     elif data.startswith("pay_"):
         parts = data.split("_")
@@ -171,7 +161,6 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         discount = int(parts[3])
         save = cross_price - real_price
 
-        # QR जनरेट करें
         qr_buf = generate_qr(real_price)
 
         caption = (
@@ -212,10 +201,11 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"💰 Amount: ₹{amount}"
         )
         keyboard = [[InlineKeyboardButton("❌ Cancel", callback_data="cancel_verify")]]
-        await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="Markdown")
+        await query.edit_message_text(
+            text, reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="Markdown"
+        )
 
     elif data == "back_to_plans":
-        # वापस प्लान लिस्ट पर
         await query.message.delete()
         await start(update, context)
 
@@ -225,10 +215,10 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_text("❌ Verification cancelled. /start se dobara try karein.")
 
     elif data == "howtobuy":
-        await query.answer("📖 Payment ke liye plan select karein, QR scan karein, phir Verify Payment par tap karein.", show_alert=True)
+        await query.answer("📖 Plan select karein, QR scan karein, phir Verify Payment par tap karein.", show_alert=True)
 
     elif data == "support":
-        await query.answer("🆘 Support ke liye admin se contact karein: @YourSupportUsername", show_alert=True)
+        await query.answer("🆘 Support ke liye admin se contact karein.", show_alert=True)
 
     elif data == "proof":
         await query.answer("📸 Payment proof ke liye screenshot bhejein verification ke dauran.", show_alert=True)
@@ -242,7 +232,6 @@ async def handle_screenshot(update: Update, context: ContextTypes.DEFAULT_TYPE):
     amount = context.user_data.get("pending_amount", "N/A")
     photo = update.message.photo[-1]
 
-    # एडमिन चैनल पर भेजें
     caption = (
         f"🆕 *New Payment Verification Request*\n\n"
         f"👤 User: {user.first_name}\n"
@@ -267,11 +256,9 @@ async def handle_screenshot(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode="Markdown"
     )
 
-    # यूज़र को पुष्टि
     await update.message.reply_text(
         "✅ Screenshot receive ho gaya! Admin verify karega, thoda intezaar karein."
     )
-
     context.user_data["awaiting_screenshot"] = False
 
 # ========== एडमिन अप्रूव/रिजेक्ट ==========
@@ -279,7 +266,6 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
 
-    # सिर्फ एडमिन ही एक्शन कर सके
     if query.from_user.id != ADMIN_ID:
         await query.answer("⛔ Aap admin nahi hain!", show_alert=True)
         return
@@ -291,8 +277,8 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     amount = parts[2]
 
     if action == "approve":
-        # यूज़र को लिंक भेजें (अपना लिंक डालें)
-        link = "https://t.me/your_channel_link"  # यहाँ अपना लिंक बदलें
+        # ⚠️ यहाँ अपना असली डिलीवरी लिंक डालें
+        link = "https://t.me/your_channel_link"
         try:
             await context.bot.send_message(
                 chat_id=user_id,
