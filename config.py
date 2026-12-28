@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-UPI_ID = os.getenv("UPI_ID", "growthindia299@oksbi")
+UPI_ID = os.getenv("UPI_ID", "BHARATPE2G0D0I8G5N41361@unitype")
 CHANNEL_ID = int(os.getenv("CHANNEL_ID", "-1003758981914"))
 ADMIN_ID = int(os.getenv("ADMIN_ID", "8281475034"))
 
