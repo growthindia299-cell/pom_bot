@@ -395,12 +395,12 @@ async def reply_to_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
     target_id = int(cmd)
     message = parts[1]
     try:
-        await context.bot.send_message(
-            chat_id=target_id,
-            text=f"📩 <b>Admin Reply:</b>\n\n{message}",
-            parse_mode="HTML"
-        )
-        await update.message.reply_text("✅ मैसेज भेज दिया गया।")
+        try:
+    await context.bot.send_message(
+        chat_id=target_id,
+        text=message
+    )
+    await update.message.reply_text("✅ मैसेज भेज दिया गया।")
     except Exception as e:
         await update.message.reply_text(f"❌ मैसेज नहीं भेजा जा सका: {e}")
 
