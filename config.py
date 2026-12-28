@@ -13,7 +13,7 @@ ADMIN_ID = int(os.getenv("ADMIN_ID", "8281475034"))
 
 # यहाँ अपना प्रूफ चैनल लिंक और डिलीवरी लिंक बदलो
 PROOF_LINK = "https://t.me/+TZJyqcvIOtdmMDM1"
-DELIVERY_LINK = "https://t.me/your_channel_link"
+DELIVERY_LINK = "https://t.me/+Zw9iPW51AMNkNWU1"
 
 IMG1_URL = "https://raw.githubusercontent.com/growthindia299-cell/pom_bot/main/images/image1.jpg"
 IMG2_URL = "https://raw.githubusercontent.com/growthindia299-cell/pom_bot/main/images/image2.jpeg"
