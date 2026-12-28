@@ -1,4 +1,5 @@
 import time
+import asyncio
 import requests
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
@@ -8,9 +9,34 @@ from telegram.ext import (
 from config import (
     BOT_TOKEN, UPI_ID, CHANNEL_ID, ADMIN_ID, PROOF_LINK,
     IMG1_URL, IMG2_URL, conn, cur, PLANS, HOW_TO_BUY_TEXT,
-    LAST_CB, PENDING_PHOTO, PENDING_NAME, PENDING_AMOUNT,
+    LAST_CB, TRACKED_MSGS, PENDING_PHOTO, PENDING_NAME, PENDING_AMOUNT,
     track_msg, reset_cleanup, generate_qr
 )
+
+# ========== पुराने सारे बॉट मैसेज डिलीट करने का फंक्शन ==========
+async def delete_all_tracked(user_id, context):
+    for j in context.job_queue.get_jobs_by_name(f"clean_{user_id}"):
+        j.schedule_removal()
+    msgs = TRACKED_MSGS.pop(user_id, [])
+    for chat_id, msg_id in msgs:
+        try:
+            await context.bot.delete_message(chat_id=chat_id, message_id=msg_id)
+        except Exception:
+            pass
+
+# ========== प्लान लिस्ट कीबोर्ड बनाने का कॉमन फंक्शन ==========
+def build_plans_keyboard():
+    keyboard = []
+    for real, disc in PLANS:
+        keyboard.append([InlineKeyboardButton(
+            f"₹{real} ({disc}% OFF)", callback_data=f"plan|{real}|{disc}"
+        )])
+    keyboard.append([
+        InlineKeyboardButton("📖 How to Buy", callback_data="howtobuy"),
+        InlineKeyboardButton("🆘 Support", callback_data="support")
+    ])
+    keyboard.append([InlineKeyboardButton("📸 PROOF", url=PROOF_LINK)])
+    return keyboard
 
 # ========== मुख्य प्लान लिस्ट (10 बटन) ==========
 async def send_plan_list(chat_id, first_name, context):
@@ -22,18 +48,7 @@ async def send_plan_list(chat_id, first_name, context):
         f"👇 <b>Choose a Plan Below</b> 👇\n"
         f"💥 💥 💥"
     )
-    keyboard = []
-    for real, disc in PLANS:
-        keyboard.append([InlineKeyboardButton(
-            f"₹{real} ({disc}% OFF)", callback_data=f"plan|{real}|{disc}"
-        )])
-
-    keyboard.append([
-        InlineKeyboardButton("📖 How to Buy", callback_data="howtobuy"),
-        InlineKeyboardButton("🆘 Support", callback_data="support")
-    ])
-    keyboard.append([InlineKeyboardButton("📸 PROOF", url=PROOF_LINK)])
-
+    keyboard = build_plans_keyboard()
     msg = await context.bot.send_message(
         chat_id=chat_id, text=text,
         reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="HTML"
@@ -92,6 +107,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         (user.id, user.first_name, user.username or "")
     )
     conn.commit()
+
+    # पहले पुराने सारे मैसेज/इमेज डिलीट करो
+    await delete_all_tracked(user.id, context)
+
     reset_cleanup(context.job_queue, user.id)
     await send_start_content(user.id, user.first_name, context)
 
@@ -271,7 +290,7 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     amount = parts[2]
 
     if action == "approve":
-        link = "https://t.me/your_channel_link"
+        link = "https://t.me/your_channel_link"  # ⚠️ अपना असली लिंक यहाँ डालें
         try:
             await context.bot.send_message(
                 chat_id=user_id,
@@ -289,6 +308,7 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             caption=query.message.caption + "\n\n✅ <b>APPROVED</b>", parse_mode="HTML"
         )
 
+        # सभी यूज़र्स को नोटिफिकेशन + सीधे प्राइस बटन
         cur.execute("SELECT user_id FROM users")
         all_users = cur.fetchall()
         photo_id = PENDING_PHOTO.get(user_id)
@@ -298,23 +318,31 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"👤 <b>Buyer:</b> {buyer_name}\n"
             f"💰 <b>Plan Price:</b> ₹{amount}\n"
             f"✅ <b>Status:</b> Payment Verified\n\n"
-            f"👇 <b>आप भी अभी खरीदें!</b>"
+            f"👇 <b>आप भी अभी खरीदें — नीचे प्राइस पर टैप करें!</b>"
         )
-        notif_kb = [[InlineKeyboardButton("🛒 Shop Now", callback_data="shop_now")]]
+        broadcast_kb = build_plans_keyboard()
+
         for (uid,) in all_users:
             try:
                 if photo_id:
-                    await context.bot.send_photo(
-                        chat_id=uid, photo=photo_id, caption=notif_caption,
-                        reply_markup=InlineKeyboardMarkup(notif_kb), parse_mode="HTML"
-                    )
+                    try:
+                        await context.bot.send_photo(
+                            chat_id=uid, photo=photo_id, caption=notif_caption,
+                            reply_markup=InlineKeyboardMarkup(broadcast_kb), parse_mode="HTML"
+                        )
+                    except Exception:
+                        await context.bot.send_message(
+                            chat_id=uid, text=notif_caption,
+                            reply_markup=InlineKeyboardMarkup(broadcast_kb), parse_mode="HTML"
+                        )
                 else:
                     await context.bot.send_message(
                         chat_id=uid, text=notif_caption,
-                        reply_markup=InlineKeyboardMarkup(notif_kb), parse_mode="HTML"
+                        reply_markup=InlineKeyboardMarkup(broadcast_kb), parse_mode="HTML"
                     )
             except Exception:
                 pass
+            await asyncio.sleep(0.05)
 
     elif action == "reject":
         try:
@@ -368,6 +396,7 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             success += 1
         except Exception:
             failed += 1
+        await asyncio.sleep(0.05)
     await update.message.reply_text(f"✅ Broadcast done!\nSuccess: {success}\nFailed: {failed}")
 
 # ========== एडमिन रिप्लाई: /user_id message ==========
@@ -411,6 +440,7 @@ async def periodic_broadcast(context: ContextTypes.DEFAULT_TYPE):
             )
         except Exception:
             pass
+        await asyncio.sleep(0.05)
 
 # ========== मेन ==========
 def main():
