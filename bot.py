@@ -1,7 +1,10 @@
 import time
 import asyncio
-import requests
+import logging
+import httpx
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.request import HTTPXRequest
+from telegram.error import RetryAfter
 from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler,
     MessageHandler, filters, ContextTypes
@@ -12,6 +15,12 @@ from config import (
     LAST_CB, TRACKED_MSGS, PENDING_PHOTO, PENDING_NAME, PENDING_AMOUNT, PENDING_PKG,
     track_msg, reset_cleanup, generate_qr
 )
+
+logging.basicConfig(
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO
+)
+logger = logging.getLogger(__name__)
 
 # ========== पुराने सारे बॉट मैसेज डिलीट करने का फंक्शन ==========
 async def delete_all_tracked(user_id, context):
@@ -40,7 +49,7 @@ def build_plans_keyboard():
     keyboard.append([InlineKeyboardButton("📸 PROOF", url=PROOF_LINK)])
     return keyboard
 
-# ========== मुख्य प्लान लिस्ट ==========
+# ========== मुख्य प्लान लिस्ट (तुम्हारा कस्टम स्टाइल टेक्स्ट) ==========
 async def send_plan_list(chat_id, first_name, context):
     text = (
         f"🎬 <b> 🥇 𝐏𝐑𝐄𝐌𝐈𝐔𝐌  𝐂𝐎𝐋𝐋𝐄𝐂𝐓𝐈𝐎𝐍  😋</b>\n"
@@ -58,19 +67,21 @@ async def send_plan_list(chat_id, first_name, context):
     track_msg(chat_id, chat_id, msg.message_id)
     return msg
 
-# ========== /start कंटेंट ==========
+# ========== /start कंटेंट (Async इमेज डाउनलोड) ==========
 async def send_start_content(chat_id, first_name, context):
     try:
-        r1 = requests.get(IMG1_URL, timeout=15)
-        r1.raise_for_status()
-        m1 = await context.bot.send_photo(chat_id=chat_id, photo=r1.content)
-        track_msg(chat_id, chat_id, m1.message_id)
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+            r1 = await client.get(IMG1_URL)
+            r1.raise_for_status()
+            m1 = await context.bot.send_photo(chat_id=chat_id, photo=r1.content)
+            track_msg(chat_id, chat_id, m1.message_id)
 
-        r2 = requests.get(IMG2_URL, timeout=15)
-        r2.raise_for_status()
-        m2 = await context.bot.send_photo(chat_id=chat_id, photo=r2.content)
-        track_msg(chat_id, chat_id, m2.message_id)
-    except Exception:
+            r2 = await client.get(IMG2_URL)
+            r2.raise_for_status()
+            m2 = await context.bot.send_photo(chat_id=chat_id, photo=r2.content)
+            track_msg(chat_id, chat_id, m2.message_id)
+    except Exception as e:
+        logger.warning(f"Image load failed: {e}")
         m_err = await context.bot.send_message(
             chat_id=chat_id, text="⚠️ Image load nahi ho payi, thodi der baad try karein."
         )
@@ -361,9 +372,11 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     )
                 if sent_msg:
                     track_msg(uid, uid, sent_msg.message_id)
+            except RetryAfter as e:
+                await asyncio.sleep(e.retry_after)
             except Exception:
                 pass
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(0.15)
 
     elif action == "reject":
         try:
@@ -415,9 +428,12 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(chat_id=uid, text=msg_text, parse_mode="HTML")
             success += 1
+        except RetryAfter as e:
+            await asyncio.sleep(e.retry_after)
+            failed += 1
         except Exception:
             failed += 1
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0.15)
     await update.message.reply_text(f"✅ Broadcast done!\nSuccess: {success}\nFailed: {failed}")
 
 # ========== एडमिन रिप्लाई: /user_id message ==========
@@ -459,13 +475,40 @@ async def periodic_broadcast(context: ContextTypes.DEFAULT_TYPE):
                 chat_id=uid, text=text,
                 reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML"
             )
+        except RetryAfter as e:
+            await asyncio.sleep(e.retry_after)
         except Exception:
             pass
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0.15)
+
+# ========== एरर हैंडलर ==========
+async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    logger.error("Exception while handling update:", exc_info=context.error)
 
 # ========== मेन ==========
 def main():
-    app = Application.builder().token(BOT_TOKEN).build()
+    request = HTTPXRequest(
+        connection_pool_size=8,
+        connect_timeout=30.0,
+        read_timeout=30.0,
+        write_timeout=30.0,
+        pool_timeout=10.0,
+        httpx_kwargs={
+            "limits": httpx.Limits(
+                max_connections=20,
+                max_keepalive_connections=10,
+                keepalive_expiry=30.0
+            )
+        }
+    )
+
+    app = (
+        Application.builder()
+        .token(BOT_TOKEN)
+        .request(request)
+        .concurrent_updates(True)
+        .build()
+    )
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("users", users_command))
@@ -486,10 +529,12 @@ def main():
     ))
     app.add_handler(MessageHandler(filters.PHOTO | filters.TEXT, handle_message))
 
+    app.add_error_handler(error_handler)
+
     app.job_queue.run_repeating(periodic_broadcast, interval=4 * 60 * 60, first=60)
 
     print("Bot chal raha hai...")
-    app.run_polling()
+    app.run_polling(drop_pending_updates=True)
 
 if __name__ == "__main__":
     main()
