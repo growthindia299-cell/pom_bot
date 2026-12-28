@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS users (
 """)
 conn.commit()
 
-# ========== 8 यूनिक रियल प्राइस प्लान ==========
+# ========== 8 यूनिक प्लान: (Real Price, Discount%) ==========
 PLANS = [
     (79, 20),
     (69, 20),
@@ -40,32 +40,25 @@ PLANS = [
     (208, 35),
 ]
 
-# ========== How to Buy स्टेप्स ==========
-HOW_STEPS = [
-    "📖 <b>How to Buy — Step 1/5</b>\n\n"
-    "1️⃣ Neeche diye gaye plans me se apna pasandida plan chunein aur tap karein (jaise ₹79, ₹69, ₹179...).",
-
-    "📖 <b>How to Buy — Step 2/5</b>\n\n"
-    "2️⃣ Plan select karne ke baad <b>💳 Pay Now • Secure UPI</b> button par tap karein.",
-
-    "📖 <b>How to Buy — Step 3/5</b>\n\n"
-    "3️⃣ Ek QR code aur UPI ID (<code>growthindia299@oksbi</code>) dikhegi.\n"
-    "Kisi bhi UPI app (GPay, PhonePe, Paytm) se QR scan karein ya UPI ID par pay karein. Amount automatically fill ho jayega.",
-
-    "📖 <b>How to Buy — Step 4/5</b>\n\n"
-    "4️⃣ Payment karne ke baad uska <b>Screenshot</b> lein.\n"
-    "Dhyan rakhein ki Transaction ID saaf dikh rahi ho.",
-
-    "📖 <b>How to Buy — Step 5/5</b>\n\n"
-    "5️⃣ Bot par wapas aakar <b>✅ Verify Payment</b> par tap karein aur screenshot bhejein.\n"
-    "Admin verify karte hi aapko turant ID/Link mil jayega! 🎉",
-]
+# ========== How to Buy (एक ही बार में पूरा गाइड) ==========
+HOW_TO_BUY_TEXT = (
+    "📖 <b>How to Buy — पूरा तरीका</b>\n"
+    "━━━━━━━━━━━━━━━\n\n"
+    "1️⃣ नीचे दिए गए प्लान्स में से अपना पसंदीदा प्लान चुनें और टैप करें (जैसे ₹79, ₹69, ₹179...).\n\n"
+    "2️⃣ प्लान खुलने पर <b>💳 Pay Now • Secure UPI</b> बटन पर टैप करें।\n\n"
+    "3️⃣ QR कोड और UPI ID (<code>growthindia299@oksbi</code>) दिखेगी। किसी भी UPI ऐप (GPay, PhonePe, Paytm) से QR स्कैन करें या UPI ID पर पेमेंट करें। राशि अपने आप भर जाएगी।\n\n"
+    "4️⃣ पेमेंट करने के बाद उसका <b>Screenshot</b> लें। ध्यान रखें कि Transaction ID साफ दिख रही हो।\n\n"
+    "5️⃣ बॉट पर वापस आकर <b>✅ Verify Payment</b> पर टैप करें और स्क्रीनशॉट भेजें।\n\n"
+    "✅ एडमिन वेरिफाई करते ही आपको तुरंत ID/लिंक मिल जाएगा!\n"
+    "━━━━━━━━━━━━━━━"
+)
 
 # ========== ट्रैकिंग / 8 मिनट ऑटो-डिलीट ==========
 LAST_CB = {}
 TRACKED_MSGS = {}
 PENDING_PHOTO = {}
-PENDING_PLAN = {}
+PENDING_NAME = {}
+PENDING_AMOUNT = {}
 
 def track_msg(user_id, chat_id, msg_id):
     TRACKED_MSGS.setdefault(user_id, []).append((chat_id, msg_id))
