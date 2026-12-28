@@ -7,8 +7,8 @@ from telegram.ext import (
 )
 from config import (
     BOT_TOKEN, UPI_ID, CHANNEL_ID, ADMIN_ID, PROOF_LINK,
-    IMG1_URL, IMG2_URL, conn, cur, PLANS, HOW_STEPS,
-    LAST_CB, PENDING_PHOTO, PENDING_PLAN,
+    IMG1_URL, IMG2_URL, conn, cur, PLANS, HOW_TO_BUY_TEXT,
+    LAST_CB, PENDING_PHOTO, PENDING_NAME, PENDING_AMOUNT,
     track_msg, reset_cleanup, generate_qr
 )
 
@@ -24,10 +24,12 @@ async def send_plan_list(chat_id, first_name, context):
     )
     keyboard = []
     for real, disc in PLANS:
-        keyboard.append([InlineKeyboardButton(f"₹{real}", callback_data=f"plan|{real}|{disc}")])
+        keyboard.append([InlineKeyboardButton(
+            f"₹{real} ({disc}% OFF)", callback_data=f"plan|{real}|{disc}"
+        )])
 
     keyboard.append([
-        InlineKeyboardButton("📖 How to Buy", callback_data="how|0"),
+        InlineKeyboardButton("📖 How to Buy", callback_data="howtobuy"),
         InlineKeyboardButton("🆘 Support", callback_data="support")
     ])
     keyboard.append([InlineKeyboardButton("📸 PROOF", url=PROOF_LINK)])
@@ -39,7 +41,7 @@ async def send_plan_list(chat_id, first_name, context):
     track_msg(chat_id, chat_id, msg.message_id)
     return msg
 
-# ========== /start कंटेंट (2 इमेज + 10 बटन) ==========
+# ========== /start कंटेंट (2 इमेज + मेनू) ==========
 async def send_start_content(chat_id, first_name, context):
     try:
         r1 = requests.get(IMG1_URL, timeout=15)
@@ -52,7 +54,9 @@ async def send_start_content(chat_id, first_name, context):
         m2 = await context.bot.send_photo(chat_id=chat_id, photo=r2.content)
         track_msg(chat_id, chat_id, m2.message_id)
     except Exception:
-        m_err = await context.bot.send_message(chat_id=chat_id, text="⚠️ Image load nahi ho payi, thodi der baad try karein.")
+        m_err = await context.bot.send_message(
+            chat_id=chat_id, text="⚠️ Image load nahi ho payi, thodi der baad try karein."
+        )
         track_msg(chat_id, chat_id, m_err.message_id)
 
     await send_plan_list(chat_id, first_name, context)
@@ -107,11 +111,13 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     reset_cleanup(context.job_queue, user.id)
 
+    # प्लान डिटेल
     if data.startswith("plan|"):
         _, real, disc = data.split("|")
         await query.message.delete()
         await send_plan_detail(user.id, int(real), int(disc), context)
 
+    # QR स्क्रीन
     elif data.startswith("pay|"):
         _, real, disc = data.split("|")
         real, disc = int(real), int(disc)
@@ -139,6 +145,7 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         track_msg(user.id, user.id, msg.message_id)
 
+    # Verify Payment
     elif data.startswith("ver|"):
         _, real, disc = data.split("|")
         real = int(real)
@@ -156,29 +163,23 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         track_msg(user.id, user.id, msg.message_id)
 
+    # मुख्य मेनू
     elif data == "mainmenu":
         await query.message.delete()
         await send_plan_list(user.id, user.first_name, context)
 
-    elif data.startswith("how|"):
-        step = int(data.split("|")[1])
-        if step >= len(HOW_STEPS):
-            await query.message.delete()
-            await send_plan_list(user.id, user.first_name, context)
-            return
-        text = HOW_STEPS[step]
-        kb = []
-        if step < len(HOW_STEPS) - 1:
-            kb.append([InlineKeyboardButton("➡️ Next Step", callback_data=f"how|{step+1}")])
-        else:
-            kb.append([InlineKeyboardButton("🛒 Choose Plan", callback_data="mainmenu")])
-        kb.append([InlineKeyboardButton("🔙 Back to Plans", callback_data="mainmenu")])
+    # How to Buy — एक बार में पूरा गाइड
+    elif data == "howtobuy":
+        kb = [[InlineKeyboardButton("🔙 Back", callback_data="mainmenu")]]
         await query.message.delete()
         msg = await query.message.chat.send_message(
-            text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML"
+            HOW_TO_BUY_TEXT,
+            reply_markup=InlineKeyboardMarkup(kb),
+            parse_mode="HTML"
         )
         track_msg(user.id, user.id, msg.message_id)
 
+    # Support
     elif data == "support":
         context.user_data["awaiting_support"] = True
         await query.message.delete()
@@ -190,10 +191,12 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         track_msg(user.id, user.id, msg.message_id)
 
+    # Shop Now (अप्रूव नोटिफिकेशन से)
     elif data == "shop_now":
         await query.message.delete()
         await send_start_content(user.id, user.first_name, context)
 
+    # See Now (4 घंटे वाला)
     elif data == "see_now":
         await query.message.delete()
         await send_plan_list(user.id, user.first_name, context)
@@ -203,6 +206,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     reset_cleanup(context.job_queue, user.id)
 
+    # सपोर्ट प्रॉब्लम
     if context.user_data.get("awaiting_support") and update.message.text:
         problem = update.message.text
         context.user_data["awaiting_support"] = False
@@ -211,21 +215,25 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"👤 User: {user.first_name}\n"
             f"🆔 ID: <code>{user.id}</code>\n"
             f"📛 Username: @{user.username or 'N/A'}\n\n"
-            f"💬 <b>Problem:</b>\n{problem}"
+            f"💬 <b>Problem:</b>\n{problem}\n\n"
+            f"✉️ Reply करने के लिए: <code>/{user.id} आपका मैसेज</code>"
         )
-        kb = [[InlineKeyboardButton("✉️ Reply", callback_data=f"reply_user|{user.id}")]]
         await context.bot.send_message(
-            chat_id=CHANNEL_ID, text=caption,
-            reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML"
+            chat_id=CHANNEL_ID, text=caption, parse_mode="HTML"
         )
-        await update.message.reply_text("✅ आपकी समस्या एडमिन तक पहुँच गई है। जल्द ही समाधान किया जाएगा।")
+        await update.message.reply_text(
+            "✅ हाँ, आपकी प्रॉब्लम एडमिन को भेज दी गई है। जल्द ही आपकी हेल्प की जाएगी!"
+        )
         return
 
+    # पेमेंट स्क्रीनशॉट
     if context.user_data.get("awaiting_screenshot") and update.message.photo:
         amount = context.user_data.get("pending_amount", "N/A")
         photo = update.message.photo[-1]
         PENDING_PHOTO[user.id] = photo.file_id
-        PENDING_PLAN[user.id] = amount
+        PENDING_NAME[user.id] = user.first_name
+        PENDING_AMOUNT[user.id] = amount
+
         caption = (
             f"🆕 <b>New Payment Verification Request</b>\n\n"
             f"👤 User: {user.first_name}\n"
@@ -242,7 +250,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             chat_id=CHANNEL_ID, photo=photo.file_id,
             caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML"
         )
-        await update.message.reply_text("✅ Screenshot receive ho gaya! Admin verify karega, thoda intezaar karein.")
+        await update.message.reply_text(
+            "✅ Screenshot receive ho gaya! Admin verify karega, thoda intezaar karein."
+        )
         context.user_data["awaiting_screenshot"] = False
 
 # ========== एडमिन अप्रूव / रिजेक्ट ==========
@@ -275,7 +285,12 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(
                 chat_id=user_id,
-                text=f"🎉 <b>Payment Approved!</b>\n\n💰 Amount: ₹{amount}\n🔗 <b>Aapka Link:</b> {link}\n\nEnjoy! 🎬",
+                text=(
+                    f"🎉 <b>Payment Approved!</b>\n\n"
+                    f"💰 Amount: ₹{amount}\n"
+                    f"🔗 <b>Aapka Link:</b> {link}\n\n"
+                    f"Enjoy! 🎬"
+                ),
                 parse_mode="HTML"
             )
         except Exception:
@@ -284,13 +299,16 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             caption=query.message.caption + "\n\n✅ <b>APPROVED</b>", parse_mode="HTML"
         )
 
+        # सभी यूज़र्स को स्क्रीनशॉट + प्लान + नाम + Shop Now
         cur.execute("SELECT user_id FROM users")
         all_users = cur.fetchall()
         photo_id = PENDING_PHOTO.get(user_id)
+        buyer_name = PENDING_NAME.get(user_id, "User")
         notif_caption = (
             f"🎉 <b>अभी-अभी एक यूज़र ने सर्विस खरीदी है!</b>\n\n"
+            f"👤 <b>Buyer:</b> {buyer_name}\n"
             f"💰 <b>Plan Price:</b> ₹{amount}\n"
-            f"✅ <b>Payment Status:</b> Verified\n\n"
+            f"✅ <b>Status:</b> Payment Verified\n\n"
             f"👇 <b>आप भी अभी खरीदें!</b>"
         )
         notif_kb = [[InlineKeyboardButton("🛒 Shop Now", callback_data="shop_now")]]
@@ -313,7 +331,11 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(
                 chat_id=user_id,
-                text=f"❌ <b>Payment Rejected</b>\n\n💰 Amount: ₹{amount}\nAapka payment verify nahi ho paya. Kripya sahi screenshot bhejein ya support se contact karein.",
+                text=(
+                    f"❌ <b>Payment Rejected</b>\n\n"
+                    f"💰 Amount: ₹{amount}\n"
+                    f"Aapka payment verify nahi ho paya. Kripya sahi screenshot bhejein ya support se contact karein."
+                ),
                 parse_mode="HTML"
             )
         except Exception:
@@ -322,7 +344,7 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             caption=query.message.caption + "\n\n❌ <b>REJECTED</b>", parse_mode="HTML"
         )
 
-# ========== /users कमांड ==========
+# ========== /users ==========
 async def users_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         await update.message.reply_text("⛔ Ye command sirf admin ke liye hai.")
@@ -339,7 +361,7 @@ async def users_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         text += f"\n... aur {len(rows)-50} users"
     await update.message.reply_text(text, parse_mode="HTML")
 
-# ========== /broadcast कमांड ==========
+# ========== /broadcast ==========
 async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         await update.message.reply_text("⛔ Ye command sirf admin ke liye hai.")
@@ -374,7 +396,9 @@ async def reply_to_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = parts[1]
     try:
         await context.bot.send_message(
-            chat_id=target_id, text=f"📩 <b>Admin Reply:</b>\n\n{message}", parse_mode="HTML"
+            chat_id=target_id,
+            text=f"📩 <b>Admin Reply:</b>\n\n{message}",
+            parse_mode="HTML"
         )
         await update.message.reply_text("✅ मैसेज भेज दिया गया।")
     except Exception as e:
@@ -415,7 +439,7 @@ def main():
 
     app.add_handler(CallbackQueryHandler(
         button_callback,
-        pattern="^(plan\||pay\||ver\||how\||mainmenu|support|shop_now|see_now)"
+        pattern="^(plan\||pay\||ver\||mainmenu|howtobuy|support|shop_now|see_now)"
     ))
     app.add_handler(CallbackQueryHandler(
         admin_action,
