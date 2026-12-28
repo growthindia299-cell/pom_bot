@@ -1,127 +1,84 @@
-import os
-import io
-import sqlite3
+import time
 import requests
-import qrcode
-import asyncio
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application, CommandHandler, CallbackQueryHandler,
     MessageHandler, filters, ContextTypes
 )
-from dotenv import load_dotenv
-
-load_dotenv()
-
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-UPI_ID = os.getenv("UPI_ID", "growthindia299@oksbi")
-CHANNEL_ID = int(os.getenv("CHANNEL_ID", "-1003758981914"))
-ADMIN_ID = int(os.getenv("ADMIN_ID", "8281475034"))
-PROOF_LINK = "https://t.me/+TZJyqcvIOtdmMDM1"
-
-# ========== डेटाबेस ==========
-conn = sqlite3.connect("users.db", check_same_thread=False)
-cur = conn.cursor()
-cur.execute("""
-CREATE TABLE IF NOT EXISTS users (
-    user_id INTEGER PRIMARY KEY,
-    first_name TEXT,
-    username TEXT,
-    started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+from config import (
+    BOT_TOKEN, UPI_ID, CHANNEL_ID, ADMIN_ID, PROOF_LINK,
+    IMG1_URL, IMG2_URL, conn, cur, PLANS, HOW_STEPS,
+    LAST_CB, PENDING_PHOTO, PENDING_PLAN,
+    track_msg, reset_cleanup, generate_qr
 )
-""")
-conn.commit()
 
-# ========== प्लान डेटा ==========
-UNIQUE_PLANS = [
-    ("₹99", 79, 99, 20),
-    ("₹79", 79, 99, 20),
-    ("₹199", 179, 299, 40),
-    ("₹299", 179, 299, 40),
-    ("₹599", 300, 599, 50),
-    ("₹150", 98, 150, 35),
-    ("₹270", 149, 270, 45),
-    ("₹320", 208, 320, 35),
-]
-
-# ========== QR जनरेटर ==========
-def generate_qr(amount: int) -> io.BytesIO:
-    upi_link = f"upi://pay?pa={UPI_ID}&pn=GrowthIndia&am={amount}&cu=INR"
-    qr = qrcode.QRCode(version=1, box_size=10, border=5)
-    qr.add_data(upi_link)
-    qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white")
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    buf.seek(0)
-    return buf
-
-# ========== 8 मिनट बाद मैसेज डिलीट ==========
-async def auto_delete_message(bot, chat_id, message_id, delay=480):
-    await asyncio.sleep(delay)
-    try:
-        await bot.delete_message(chat_id=chat_id, message_id=message_id)
-    except Exception:
-        pass
-
-# ========== प्लान लिस्ट ==========
-async def send_plan_list(chat_id, user_first_name, context):
+# ========== मुख्य प्लान लिस्ट (10 बटन) ==========
+async def send_plan_list(chat_id, first_name, context):
     text = (
-        f"🎬 *Top Indian Collection*\n"
-        f"📦 *1 Lakh Pack Collection Upload*\n"
-        f"🔥 *Go and Enjoy Watch Now*\n\n"
-        f"👋 Hello *{user_first_name}*\n\n"
-        f"👇 *Choose a Plan Below* 👇\n"
+        f"🎬 <b>Top Indian Collection</b>\n"
+        f"📦 <b>1 Lakh Pack Collection Upload</b>\n"
+        f"🔥 <b>Go and Enjoy Watch Now</b>\n\n"
+        f"👋 Hello <b>{first_name}</b>\n\n"
+        f"👇 <b>Choose a Plan Below</b> 👇\n"
         f"💥 💥 💥"
     )
-
     keyboard = []
-    for label, real, cross, disc in UNIQUE_PLANS:
-        btn_text = f"₹{cross} → ₹{real}  ({disc}% OFF)"
-        keyboard.append([InlineKeyboardButton(btn_text, callback_data=f"pl|{real}|{cross}|{disc}")])
+    for real, disc in PLANS:
+        keyboard.append([InlineKeyboardButton(f"₹{real}", callback_data=f"plan|{real}|{disc}")])
 
     keyboard.append([
-        InlineKeyboardButton("📖 How to Buy", callback_data="howtobuy"),
+        InlineKeyboardButton("📖 How to Buy", callback_data="how|0"),
         InlineKeyboardButton("🆘 Support", callback_data="support")
     ])
-    keyboard.append([
-        InlineKeyboardButton("📸 PROOF", url=PROOF_LINK)
-    ])
+    keyboard.append([InlineKeyboardButton("📸 PROOF", url=PROOF_LINK)])
 
     msg = await context.bot.send_message(
-        chat_id=chat_id,
-        text=text,
-        reply_markup=InlineKeyboardMarkup(keyboard),
-        parse_mode="Markdown"
+        chat_id=chat_id, text=text,
+        reply_markup=InlineKeyboardMarkup(keyboard), parse_mode="HTML"
     )
-    asyncio.create_task(auto_delete_message(context.bot, chat_id, msg.message_id))
+    track_msg(chat_id, chat_id, msg.message_id)
     return msg
 
-# ========== प्लान डिटेल स्क्रीन ==========
-async def show_plan_detail(chat_id, real, cross, disc, first_name, context, edit_msg=None):
-    save = cross - real
+# ========== /start कंटेंट (2 इमेज + 10 बटन) ==========
+async def send_start_content(chat_id, first_name, context):
+    try:
+        r1 = requests.get(IMG1_URL, timeout=15)
+        r1.raise_for_status()
+        m1 = await context.bot.send_photo(chat_id=chat_id, photo=r1.content)
+        track_msg(chat_id, chat_id, m1.message_id)
+
+        r2 = requests.get(IMG2_URL, timeout=15)
+        r2.raise_for_status()
+        m2 = await context.bot.send_photo(chat_id=chat_id, photo=r2.content)
+        track_msg(chat_id, chat_id, m2.message_id)
+    except Exception:
+        m_err = await context.bot.send_message(chat_id=chat_id, text="⚠️ Image load nahi ho payi, thodi der baad try karein.")
+        track_msg(chat_id, chat_id, m_err.message_id)
+
+    await send_plan_list(chat_id, first_name, context)
+
+# ========== प्लान डिटेल ==========
+async def send_plan_detail(chat_id, real, disc, context):
     text = (
         f"━━━━━━━━━━━━━━━\n"
         f"🔥 <b>{disc}% OFF</b>\n"
-        f"🏷 MRP: <s>₹{cross}</s> → <b>₹{real}</b>\n"
-        f"💸 You Save: ₹{save} ({disc}% OFF)\n"
-        f"━━━━━━━━━━━━━━━\n\n"
         f"✨ <b>1 Lakh Pack Collection</b> ✨\n"
         f"━━━━━━━━━━━━━━━\n"
         f"📌 Full Collection Access\n"
-        f"💰 Price: <s>₹{cross}</s> → <b>₹{real}</b> ({disc}% OFF)\n"
+        f"💰 Price: <b>₹{real}</b> ({disc}% OFF)\n"
         f"━━━━━━━━━━━━━━━\n\n"
         f"⬇️ <b>Neeche tap karke pay karein aur turant apna ID paayein!</b>"
     )
     kb = [
-        [InlineKeyboardButton("💳 Pay Now • Secure UPI", callback_data=f"pay|{real}|{cross}|{disc}")],
+        [InlineKeyboardButton("💳 Pay Now • Secure UPI", callback_data=f"pay|{real}|{disc}")],
         [InlineKeyboardButton("🔙 Back", callback_data="mainmenu")]
     ]
-    if edit_msg:
-        await edit_msg.edit_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
-    else:
-        msg = await context.bot.send_message(chat_id, text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML")
-        asyncio.create_task(auto_delete_message(context.bot, chat_id, msg.message_id))
+    msg = await context.bot.send_message(
+        chat_id=chat_id, text=text,
+        reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML"
+    )
+    track_msg(chat_id, chat_id, msg.message_id)
+    return msg
 
 # ========== /start ==========
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -131,47 +88,36 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         (user.id, user.first_name, user.username or "")
     )
     conn.commit()
-
-    img1_url = "https://raw.githubusercontent.com/growthindia299-cell/pom_bot/main/images/image1.jpg"
-    img2_url = "https://raw.githubusercontent.com/growthindia299-cell/pom_bot/main/images/image2.jpeg"
-
-    try:
-        r1 = requests.get(img1_url, timeout=15)
-        r1.raise_for_status()
-        m1 = await update.message.reply_photo(photo=r1.content)
-        asyncio.create_task(auto_delete_message(context.bot, user.id, m1.message_id))
-
-        r2 = requests.get(img2_url, timeout=15)
-        r2.raise_for_status()
-        m2 = await update.message.reply_photo(photo=r2.content)
-        asyncio.create_task(auto_delete_message(context.bot, user.id, m2.message_id))
-    except Exception:
-        await update.message.reply_text("⚠️ Image load nahi ho payi, thodi der baad try karein.")
-
-    await send_plan_list(user.id, user.first_name, context)
+    reset_cleanup(context.job_queue, user.id)
+    await send_start_content(user.id, user.first_name, context)
 
 # ========== बटन कॉलबैक ==========
 async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    await query.answer()
     data = query.data
     user = query.from_user
 
-    # -------- प्लान डिटेल --------
-    if data.startswith("pl|"):
-        _, real, cross, disc = data.split("|")
-        await show_plan_detail(user.id, int(real), int(cross), int(disc), user.first_name, context, edit_msg=query.message)
+    now = time.time()
+    last = LAST_CB.get(user.id)
+    if last and last[0] == data and now - last[1] < 1.2:
+        await query.answer()
+        return
+    LAST_CB[user.id] = (data, now)
 
-    # -------- QR भेजो --------
+    await query.answer()
+    reset_cleanup(context.job_queue, user.id)
+
+    if data.startswith("plan|"):
+        _, real, disc = data.split("|")
+        await query.message.delete()
+        await send_plan_detail(user.id, int(real), int(disc), context)
+
     elif data.startswith("pay|"):
-        _, real, cross, disc = data.split("|")
-        real, cross, disc = int(real), int(cross), int(disc)
-        save = cross - real
-
+        _, real, disc = data.split("|")
+        real, disc = int(real), int(disc)
         qr_buf = generate_qr(real)
         caption = (
             f"🔥 <b>{disc}% OFF</b>\n"
-            f"🏷 MRP: <s>₹{cross}</s> → ₹{real}  (You Save ₹{save})\n"
             f"━━━━━━━━━━━━━━━\n"
             f"💳 <b>Scan & Pay Securely</b> ✨\n"
             f"━━━━━━━━━━━━━━━\n"
@@ -183,44 +129,56 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"📱 Payment ke baad <b>Verify Payment</b> par tap karein aur screenshot bhejein"
         )
         kb = [
-            [InlineKeyboardButton("✅ Verify Payment", callback_data=f"ver|{real}|{cross}|{disc}")],
-            [InlineKeyboardButton("🔙 Back to Plan", callback_data=f"pl|{real}|{cross}|{disc}")]
+            [InlineKeyboardButton("✅ Verify Payment", callback_data=f"ver|{real}|{disc}")],
+            [InlineKeyboardButton("🔙 Back to Plan", callback_data=f"plan|{real}|{disc}")]
         ]
         await query.message.delete()
         msg = await query.message.chat.send_photo(
             photo=qr_buf, caption=caption,
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML"
         )
-        asyncio.create_task(auto_delete_message(context.bot, user.id, msg.message_id))
+        track_msg(user.id, user.id, msg.message_id)
 
-    # -------- Verify Payment --------
     elif data.startswith("ver|"):
-        _, real, cross, disc = data.split("|")
+        _, real, disc = data.split("|")
+        real = int(real)
         context.user_data["pending_amount"] = real
         context.user_data["awaiting_screenshot"] = True
-
         text = (
             f"📱 <b>Kripya apna payment screenshot ab bhejein</b>\n\n"
             f"Dhyan rakhein ki transaction ID saaf dikh rahi ho.\n\n"
             f"💰 Amount: ₹{real}"
         )
-        kb = [[InlineKeyboardButton("🔙 Back to Plan", callback_data=f"pl|{real}|{cross}|{disc}")]]
+        kb = [[InlineKeyboardButton("🔙 Back to Plan", callback_data=f"plan|{real}|{disc}")]]
         await query.message.delete()
         msg = await query.message.chat.send_message(
             text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML"
         )
-        asyncio.create_task(auto_delete_message(context.bot, user.id, msg.message_id))
+        track_msg(user.id, user.id, msg.message_id)
 
-    # -------- मुख्य मेनू पर वापस --------
     elif data == "mainmenu":
         await query.message.delete()
         await send_plan_list(user.id, user.first_name, context)
 
-    # -------- How to buy --------
-    elif data == "howtobuy":
-        await query.answer("📖 Plan select karein, QR scan karein, phir Verify Payment par tap karein.", show_alert=True)
+    elif data.startswith("how|"):
+        step = int(data.split("|")[1])
+        if step >= len(HOW_STEPS):
+            await query.message.delete()
+            await send_plan_list(user.id, user.first_name, context)
+            return
+        text = HOW_STEPS[step]
+        kb = []
+        if step < len(HOW_STEPS) - 1:
+            kb.append([InlineKeyboardButton("➡️ Next Step", callback_data=f"how|{step+1}")])
+        else:
+            kb.append([InlineKeyboardButton("🛒 Choose Plan", callback_data="mainmenu")])
+        kb.append([InlineKeyboardButton("🔙 Back to Plans", callback_data="mainmenu")])
+        await query.message.delete()
+        msg = await query.message.chat.send_message(
+            text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="HTML"
+        )
+        track_msg(user.id, user.id, msg.message_id)
 
-    # -------- Support --------
     elif data == "support":
         context.user_data["awaiting_support"] = True
         await query.message.delete()
@@ -230,23 +188,21 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "हमारी टीम जल्द ही आपसे संपर्क करेगी।",
             parse_mode="HTML"
         )
-        asyncio.create_task(auto_delete_message(context.bot, user.id, msg.message_id))
+        track_msg(user.id, user.id, msg.message_id)
 
-    # -------- Shop Now (नोटिफिकेशन से) --------
     elif data == "shop_now":
         await query.message.delete()
-        await send_plan_list(user.id, user.first_name, context)
+        await send_start_content(user.id, user.first_name, context)
 
-    # -------- See Now (4 घंटे वाला) --------
     elif data == "see_now":
         await query.message.delete()
         await send_plan_list(user.id, user.first_name, context)
 
-# ========== मैसेज हैंडलर (स्क्रीनशॉट + सपोर्ट) ==========
+# ========== मैसेज हैंडलर (सपोर्ट + स्क्रीनशॉट) ==========
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
+    reset_cleanup(context.job_queue, user.id)
 
-    # सपोर्ट
     if context.user_data.get("awaiting_support") and update.message.text:
         problem = update.message.text
         context.user_data["awaiting_support"] = False
@@ -265,10 +221,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("✅ आपकी समस्या एडमिन तक पहुँच गई है। जल्द ही समाधान किया जाएगा।")
         return
 
-    # स्क्रीनशॉट
     if context.user_data.get("awaiting_screenshot") and update.message.photo:
         amount = context.user_data.get("pending_amount", "N/A")
         photo = update.message.photo[-1]
+        PENDING_PHOTO[user.id] = photo.file_id
+        PENDING_PLAN[user.id] = amount
         caption = (
             f"🆕 <b>New Payment Verification Request</b>\n\n"
             f"👤 User: {user.first_name}\n"
@@ -288,7 +245,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("✅ Screenshot receive ho gaya! Admin verify karega, thoda intezaar karein.")
         context.user_data["awaiting_screenshot"] = False
 
-# ========== एडमिन अप्रूव/रिजेक्ट ==========
+# ========== एडमिन अप्रूव / रिजेक्ट ==========
 async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
@@ -297,8 +254,7 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer("⛔ Aap admin nahi hain!", show_alert=True)
         return
 
-    data = query.data
-    parts = data.split("|")
+    parts = query.data.split("|")
     action = parts[0]
 
     if action == "reply_user":
@@ -315,16 +271,11 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     amount = parts[2]
 
     if action == "approve":
-        link = "https://t.me/your_channel_link"  # ⚠️ अपना लिंक डालें
+        link = "https://t.me/your_channel_link"  # ⚠️ यहाँ अपना असली लिंक डालें
         try:
             await context.bot.send_message(
                 chat_id=user_id,
-                text=(
-                    f"🎉 <b>Payment Approved!</b>\n\n"
-                    f"💰 Amount: ₹{amount}\n"
-                    f"🔗 <b>Aapka Link:</b> {link}\n\n"
-                    f"Enjoy! 🎬"
-                ),
+                text=f"🎉 <b>Payment Approved!</b>\n\n💰 Amount: ₹{amount}\n🔗 <b>Aapka Link:</b> {link}\n\nEnjoy! 🎬",
                 parse_mode="HTML"
             )
         except Exception:
@@ -333,22 +284,28 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             caption=query.message.caption + "\n\n✅ <b>APPROVED</b>", parse_mode="HTML"
         )
 
-        # सभी यूजर्स को नोटिफिकेशन
         cur.execute("SELECT user_id FROM users")
         all_users = cur.fetchall()
-        notif_text = (
-            f"🎉 <b>नई खरीदारी हुई है!</b>\n\n"
-            f"💰 <b>Plan Price:</b> <s>₹{int(float(amount)*1.5)}</s> → ₹{amount}\n"
-            f"✅ <b>Status:</b> Payment Verified\n\n"
+        photo_id = PENDING_PHOTO.get(user_id)
+        notif_caption = (
+            f"🎉 <b>अभी-अभी एक यूज़र ने सर्विस खरीदी है!</b>\n\n"
+            f"💰 <b>Plan Price:</b> ₹{amount}\n"
+            f"✅ <b>Payment Status:</b> Verified\n\n"
             f"👇 <b>आप भी अभी खरीदें!</b>"
         )
         notif_kb = [[InlineKeyboardButton("🛒 Shop Now", callback_data="shop_now")]]
         for (uid,) in all_users:
             try:
-                await context.bot.send_message(
-                    chat_id=uid, text=notif_text,
-                    reply_markup=InlineKeyboardMarkup(notif_kb), parse_mode="HTML"
-                )
+                if photo_id:
+                    await context.bot.send_photo(
+                        chat_id=uid, photo=photo_id, caption=notif_caption,
+                        reply_markup=InlineKeyboardMarkup(notif_kb), parse_mode="HTML"
+                    )
+                else:
+                    await context.bot.send_message(
+                        chat_id=uid, text=notif_caption,
+                        reply_markup=InlineKeyboardMarkup(notif_kb), parse_mode="HTML"
+                    )
             except Exception:
                 pass
 
@@ -356,11 +313,7 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.send_message(
                 chat_id=user_id,
-                text=(
-                    f"❌ <b>Payment Rejected</b>\n\n"
-                    f"💰 Amount: ₹{amount}\n"
-                    f"Aapka payment verify nahi ho paya. Kripya sahi screenshot bhejein ya support se contact karein."
-                ),
+                text=f"❌ <b>Payment Rejected</b>\n\n💰 Amount: ₹{amount}\nAapka payment verify nahi ho paya. Kripya sahi screenshot bhejein ya support se contact karein.",
                 parse_mode="HTML"
             )
         except Exception:
@@ -369,18 +322,16 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             caption=query.message.caption + "\n\n❌ <b>REJECTED</b>", parse_mode="HTML"
         )
 
-# ========== /users ==========
+# ========== /users कमांड ==========
 async def users_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         await update.message.reply_text("⛔ Ye command sirf admin ke liye hai.")
         return
-
     cur.execute("SELECT user_id, first_name, username, started_at FROM users ORDER BY started_at DESC")
     rows = cur.fetchall()
     if not rows:
         await update.message.reply_text("Abhi tak koi user ne start nahi kiya.")
         return
-
     text = f"📊 <b>Total Users: {len(rows)}</b>\n\n"
     for i, (uid, name, uname, ts) in enumerate(rows[:50], 1):
         text += f"{i}. {name} | @{uname or 'N/A'} | <code>{uid}</code>\n"
@@ -388,7 +339,7 @@ async def users_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         text += f"\n... aur {len(rows)-50} users"
     await update.message.reply_text(text, parse_mode="HTML")
 
-# ========== /broadcast ==========
+# ========== /broadcast कमांड ==========
 async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         await update.message.reply_text("⛔ Ye command sirf admin ke liye hai.")
@@ -412,8 +363,7 @@ async def broadcast_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def reply_to_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_user.id != ADMIN_ID:
         return
-    text = update.message.text
-    parts = text.split(" ", 1)
+    parts = update.message.text.split(" ", 1)
     cmd = parts[0][1:]
     if not cmd.isdigit():
         return
@@ -424,14 +374,13 @@ async def reply_to_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = parts[1]
     try:
         await context.bot.send_message(
-            chat_id=target_id,
-            text=f"📩 <b>Admin Reply:</b>\n\n{message}", parse_mode="HTML"
+            chat_id=target_id, text=f"📩 <b>Admin Reply:</b>\n\n{message}", parse_mode="HTML"
         )
         await update.message.reply_text("✅ मैसेज भेज दिया गया।")
     except Exception as e:
         await update.message.reply_text(f"❌ मैसेज नहीं भेजा जा सका: {e}")
 
-# ========== हर 4 घंटे में ब्रॉडकास्ट ==========
+# ========== हर 4 घंटे में ऑटो ब्रॉडकास्ट ==========
 async def periodic_broadcast(context: ContextTypes.DEFAULT_TYPE):
     cur.execute("SELECT user_id FROM users")
     users = cur.fetchall()
@@ -464,8 +413,14 @@ def main():
         reply_to_user
     ))
 
-    app.add_handler(CallbackQueryHandler(button_callback, pattern="^(pl\||pay\||ver\||mainmenu|howtobuy|support|shop_now|see_now)"))
-    app.add_handler(CallbackQueryHandler(admin_action, pattern="^(approve\||reject\||reply_user\|)"))
+    app.add_handler(CallbackQueryHandler(
+        button_callback,
+        pattern="^(plan\||pay\||ver\||how\||mainmenu|support|shop_now|see_now)"
+    ))
+    app.add_handler(CallbackQueryHandler(
+        admin_action,
+        pattern="^(approve\||reject\||reply_user\|)"
+    ))
     app.add_handler(MessageHandler(filters.PHOTO | filters.TEXT, handle_message))
 
     app.job_queue.run_repeating(periodic_broadcast, interval=4 * 60 * 60, first=60)
