@@ -111,13 +111,11 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     reset_cleanup(context.job_queue, user.id)
 
-    # प्लान डिटेल
     if data.startswith("plan|"):
         _, real, disc = data.split("|")
         await query.message.delete()
         await send_plan_detail(user.id, int(real), int(disc), context)
 
-    # QR स्क्रीन
     elif data.startswith("pay|"):
         _, real, disc = data.split("|")
         real, disc = int(real), int(disc)
@@ -145,7 +143,6 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         track_msg(user.id, user.id, msg.message_id)
 
-    # Verify Payment
     elif data.startswith("ver|"):
         _, real, disc = data.split("|")
         real = int(real)
@@ -163,12 +160,10 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         track_msg(user.id, user.id, msg.message_id)
 
-    # मुख्य मेनू
     elif data == "mainmenu":
         await query.message.delete()
         await send_plan_list(user.id, user.first_name, context)
 
-    # How to Buy — एक बार में पूरा गाइड
     elif data == "howtobuy":
         kb = [[InlineKeyboardButton("🔙 Back", callback_data="mainmenu")]]
         await query.message.delete()
@@ -179,7 +174,6 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         track_msg(user.id, user.id, msg.message_id)
 
-    # Support
     elif data == "support":
         context.user_data["awaiting_support"] = True
         await query.message.delete()
@@ -191,12 +185,10 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         track_msg(user.id, user.id, msg.message_id)
 
-    # Shop Now (अप्रूव नोटिफिकेशन से)
     elif data == "shop_now":
         await query.message.delete()
         await send_start_content(user.id, user.first_name, context)
 
-    # See Now (4 घंटे वाला)
     elif data == "see_now":
         await query.message.delete()
         await send_plan_list(user.id, user.first_name, context)
@@ -206,7 +198,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     reset_cleanup(context.job_queue, user.id)
 
-    # सपोर्ट प्रॉब्लम
     if context.user_data.get("awaiting_support") and update.message.text:
         problem = update.message.text
         context.user_data["awaiting_support"] = False
@@ -226,7 +217,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # पेमेंट स्क्रीनशॉट
     if context.user_data.get("awaiting_screenshot") and update.message.photo:
         amount = context.user_data.get("pending_amount", "N/A")
         photo = update.message.photo[-1]
@@ -281,7 +271,7 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     amount = parts[2]
 
     if action == "approve":
-        link = "https://t.me/your_channel_link"  # ⚠️ यहाँ अपना असली लिंक डालें
+        link = "https://t.me/your_channel_link"
         try:
             await context.bot.send_message(
                 chat_id=user_id,
@@ -299,7 +289,6 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             caption=query.message.caption + "\n\n✅ <b>APPROVED</b>", parse_mode="HTML"
         )
 
-        # सभी यूज़र्स को स्क्रीनशॉट + प्लान + नाम + Shop Now
         cur.execute("SELECT user_id FROM users")
         all_users = cur.fetchall()
         photo_id = PENDING_PHOTO.get(user_id)
@@ -395,7 +384,6 @@ async def reply_to_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
     target_id = int(cmd)
     message = parts[1]
     try:
-        # सिर्फ यूज़र का मैसेज भेजें (कोई Admin Reply हेडर नहीं)
         await context.bot.send_message(
             chat_id=target_id,
             text=message
