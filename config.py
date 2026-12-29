@@ -7,9 +7,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-UPI_ID = os.getenv("UPI_ID", "BHARATPE2G0D0I8G5N41361@unitype")
+UPI_ID = os.getenv("UPI_ID", "BHARATPE.9L0P0V1A0V473142@unitype")
 CHANNEL_ID = int(os.getenv("CHANNEL_ID", "-1003758981914"))
-ADMIN_ID = int(os.getenv("ADMIN_ID", "8281475034"))
+ADMIN_ID = int(os.getenv("ADMIN_ID", "6004795558"))
 
 # यहाँ अपना प्रूफ चैनल लिंक और डिलीवरी लिंक बदलो
 PROOF_LINK = "https://t.me/+TZJyqcvIOtdmMDM1"
