@@ -11,7 +11,7 @@ UPI_ID = os.getenv("UPI_ID", "BHARATPE.9L0P0V1A0V473142@unitype")
 CHANNEL_ID = int(os.getenv("CHANNEL_ID", "-1003758981914"))
 ADMIN_ID = int(os.getenv("ADMIN_ID", "6004795558"))
 
-# यहाँ अपना प्रूफ चैनल लिंक और डिलीवरी लिंक बदलो
+# प्रूफ चैनल और डिलीवरी लिंक
 PROOF_LINK = "https://t.me/Proof0073627"
 DELIVERY_LINK = "https://t.me/+Zw9iPW51AMNkNWU1"
 
@@ -31,27 +31,25 @@ CREATE TABLE IF NOT EXISTS users (
 """)
 conn.commit()
 
-# ==========================================================
-# ⚠️ पैकेज का नाम और कीमत यहाँ बदलो (बटन अपने आप बदल जाएंगे)
-# ==========================================================
+# ========== 8 प्लान ==========
 PLANS = [
     {"price": 79,  "name": "𝐈𝐍𝐃𝐈𝐀𝐍 𝐃𝐄𝐒𝐈 𝐕𝐈𝐋𝐋𝐀𝐆𝐄 𝐆𝐈𝐑𝐋",   "desc": "Full Collection Access"},
     {"price": 69,  "name": "𝐁𝐇𝐀𝐈 𝐁𝐄𝐇𝐄𝐍 𝐌𝐎𝐌 𝐒𝐔𝐍 𝐕𝐈𝐃𝐄𝐎𝐒 𝐏𝐀𝐂𝐊𝐀𝐆𝐄",  "desc": "Single Video Collection"},
     {"price": 179, "name": "𝐑@𝐏𝐄 𝐂𝐎𝐋𝐋𝐄𝐂𝐓𝐈𝐎𝐍",   "desc": "Premium Pack Access"},
     {"price": 169, "name": "𝐇𝐈𝐃𝐃𝐄𝐍 𝐒𝐏𝐘 𝐂𝐀𝐌𝐄𝐑𝐀",  "desc": "VIP Collection Access"},
-    {"price": 300, "name": "𝐀𝐋𝐋 𝐕𝐈𝐃𝐄𝐎𝐒 𝐀𝐊 𝐒𝐀𝐓𝐇 ",   "desc": "All Videos Full Access"},
+    {"price": 300, "name": "𝐀𝐋𝐋 𝐕𝐈𝐃𝐄𝐎𝐒 𝐀𝐊 𝐒𝐀𝐓𝐇",   "desc": "All Videos Full Access"},
     {"price": 98,  "name": "𝐀𝐋𝐋 𝐕𝐈𝐑𝐄𝐋 𝐕𝐈𝐃𝐄𝐎𝐒", "desc": "Trending Videos Access"},
     {"price": 149, "name": "€𝐇𝐈𝐋𝐃 𝐕𝐈𝐃𝐄𝐎𝐒 𝐏𝐀𝐂𝐊𝐀𝐆𝐄",    "desc": "Exclusive Hits Access"},
     {"price": 208, "name": "𝐈𝐍𝐒𝐓𝐀𝐆𝐑𝐀𝐌 𝐈𝐍𝐃𝐈𝐀𝐍 𝐕𝐈𝐑𝐄𝐋 𝐕𝐈𝐃𝐄𝐎𝐒",   "desc": "Complete HD Access"},
 ]
 
-# ========== How to Buy (एक ही बार में पूरा गाइड) ==========
+# ========== How to Buy गाइड (UPI ID अपने आप आएगा) ==========
 HOW_TO_BUY_TEXT = (
     "📖 <b>How to Buy — पूरा तरीका</b>\n"
     "━━━━━━━━━━━━━━━\n\n"
     "1️⃣ नीचे दिए गए प्लान्स में से अपना पसंदीदा प्लान चुनें और टैप करें।\n\n"
     "2️⃣ प्लान खुलने पर <b>💳 Pay Now • Secure UPI</b> बटन पर टैप करें।\n\n"
-    "3️⃣ QR कोड और UPI ID (<code>growthindia299@oksbi</code>) दिखेगी। किसी भी UPI ऐप (GPay, PhonePe, Paytm) से QR स्कैन करें या UPI ID पर पेमेंट करें। राशि अपने आप भर जाएगी।\n\n"
+    f"3️⃣ QR कोड और UPI ID (<code>{UPI_ID}</code>) दिखेगी। किसी भी UPI ऐप (GPay, PhonePe, Paytm) से QR स्कैन करें या UPI ID पर पेमेंट करें। राशि अपने आप भर जाएगी।\n\n"
     "4️⃣ पेमेंट करने के बाद उसका <b>Screenshot</b> लें। ध्यान रखें कि Transaction ID साफ दिख रही हो।\n\n"
     "5️⃣ बॉट पर वापस आकर <b>✅ Verify Payment</b> पर टैप करें और स्क्रीनशॉट भेजें।\n\n"
     "✅ एडमिन वेरिफाई करते ही आपको तुरंत ID/लिंक मिल जाएगा!\n"
