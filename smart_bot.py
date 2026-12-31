@@ -11,7 +11,7 @@ from telethon.errors import FloodWaitError, RPCError
 API_ID = int(os.environ.get("API_ID", 34783446))
 API_HASH = os.environ.get("API_HASH", "c1da051b38797498a32805f762c36bd3")
 STRING_SESSION = os.environ.get("STRING_SESSION", "")
-SOURCE_CHANNEL = int(os.environ.get("SOURCE_CHANNEL", -1006081186122))
+SOURCE_CHANNEL = int(os.environ.get("SOURCE_CHANNEL", -1005633246439))
 TARGET_CHANNEL = int(os.environ.get("TARGET_CHANNEL", -1003688356129))
 DELETE_DELAY = int(os.environ.get("DELETE_DELAY", 20))
 GAP_DELAY = int(os.environ.get("GAP_DELAY", 20))
