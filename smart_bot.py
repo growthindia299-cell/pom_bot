@@ -13,8 +13,8 @@ API_HASH = os.environ.get("API_HASH", "c1da051b38797498a32805f762c36bd3")
 STRING_SESSION = os.environ.get("STRING_SESSION", "")
 SOURCE_CHANNEL = int(os.environ.get("SOURCE_CHANNEL", -1005878450696))
 TARGET_CHANNEL = int(os.environ.get("TARGET_CHANNEL", -1003688356129))
-DELETE_DELAY = int(os.environ.get("DELETE_DELAY", 20))
-GAP_DELAY = int(os.environ.get("GAP_DELAY", 20))
+GAP_DELAY = int(os.environ.get("GAP_DELAY", 20))   # Gap after each batch of 10
+BATCH_SIZE = int(os.environ.get("BATCH_SIZE", 10)) # Messages per batch
 
 # ===== BLOCK BINS =====
 BLOCK_BINS = {
@@ -45,6 +45,7 @@ cc_regex = re.compile(
 )
 
 msg_counter = 0
+batch_count = 0   # <-- NEW: tracks current batch size
 lock = asyncio.Lock()
 
 # ===== BOT STARTED MESSAGE =====
@@ -52,7 +53,11 @@ async def send_startup_message():
     try:
         await client.send_message(
             TARGET_CHANNEL,
-            "🤖 Bot is working! 🚀\n\n✅ Successfully deployed on Railway\n✅ Monitoring source channel\n✅ Ready to forward CCs"
+            "🤖 Bot is working! 🚀\n\n"
+            "✅ Successfully deployed on Railway\n"
+            "✅ Monitoring source channel\n"
+            f"✅ Sending {BATCH_SIZE} CCs per batch with {GAP_DELAY}s gap\n"
+            "✅ No deletion, no /chk"
         )
         print("✅ Startup message sent to target channel!")
     except Exception as e:
@@ -61,7 +66,7 @@ async def send_startup_message():
 # ===== MESSAGE HANDLER =====
 @client.on(events.NewMessage(chats=SOURCE_CHANNEL))
 async def handler(event):
-    global msg_counter
+    global msg_counter, batch_count
     if not event.text:
         return
 
@@ -102,13 +107,25 @@ async def handler(event):
                         f.write(card_hash + "\n")
 
                     try:
-                        msg = await client.send_message(TARGET_CHANNEL, f"/chk {full_cc}")
+                        # ✅ Raw CC send (no /chk prefix, no deletion)
+                        await client.send_message(TARGET_CHANNEL, full_cc)
                         msg_counter += 1
-                        print(f"✅ SENT: {full_cc[:10]}*** | Total: {msg_counter}")
-                        await asyncio.sleep(DELETE_DELAY)
-                        await msg.delete()
-                        print(f"🗑️ Deleted")
-                        await asyncio.sleep(GAP_DELAY)
+                        batch_count += 1
+                        print(
+                            f"✅ SENT [{batch_count}/{BATCH_SIZE}] "
+                            f"{full_cc[:10]}*** | Total: {msg_counter}"
+                        )
+
+                        # ✅ After BATCH_SIZE messages -> wait GAP_DELAY
+                        if batch_count >= BATCH_SIZE:
+                            print(
+                                f"⏳ Batch of {BATCH_SIZE} done. "
+                                f"Waiting {GAP_DELAY}s..."
+                            )
+                            await asyncio.sleep(GAP_DELAY)
+                            batch_count = 0
+                            print("▶️ Next batch starting...")
+
                     except FloodWaitError as e:
                         print(f"⏳ Flood wait: {e.seconds}s")
                         await asyncio.sleep(e.seconds + 5)
