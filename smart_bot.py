@@ -5,16 +5,16 @@ import re
 import sys
 from telethon import TelegramClient, events
 from telethon.sessions import StringSession
-from telethon.errors import FloodWaitError, RPCError
+from telethon.errors import FloodWaitError
 
-# ===== CONFIGURATION (Railway Variables Se) =====
+# ===== CONFIG (Railway Variables) =====
 API_ID = int(os.environ.get("API_ID", 34783446))
 API_HASH = os.environ.get("API_HASH", "c1da051b38797498a32805f762c36bd3")
 STRING_SESSION = os.environ.get("STRING_SESSION", "")
 SOURCE_CHANNEL = int(os.environ.get("SOURCE_CHANNEL", -1005878450696))
 TARGET_CHANNEL = int(os.environ.get("TARGET_CHANNEL", -1003688356129))
-GAP_DELAY = int(os.environ.get("GAP_DELAY", 20))   # Gap after each batch of 10
-BATCH_SIZE = int(os.environ.get("BATCH_SIZE", 10)) # Messages per batch
+GAP_DELAY = int(os.environ.get("GAP_DELAY", 20))       # 20s gap after batch
+BATCH_SIZE = int(os.environ.get("BATCH_SIZE", 10))     # 10 CCs per batch
 
 # ===== BLOCK BINS =====
 BLOCK_BINS = {
@@ -36,7 +36,7 @@ client = TelegramClient(StringSession(STRING_SESSION), API_ID, API_HASH)
 posted = set()
 dup_file = "posted_cc.txt"
 if os.path.exists(dup_file):
-    with open(dup_file, "r") as f:
+    with open(dup_file) as f:
         posted = set(line.strip() for line in f)
 
 cc_regex = re.compile(
@@ -44,96 +44,116 @@ cc_regex = re.compile(
     re.IGNORECASE
 )
 
+# ===== STATE =====
 msg_counter = 0
-batch_count = 0   # <-- NEW: tracks current batch size
-lock = asyncio.Lock()
+pending_ccs = []           # <-- BUFFER: yaha CCs jama hote hain
+buffer_lock = asyncio.Lock()
+posted_lock = asyncio.Lock()
 
-# ===== BOT STARTED MESSAGE =====
+# ===== SOURCE HANDLER: sirf collect karo, bhejo mat =====
+@client.on(events.NewMessage(chats=SOURCE_CHANNEL))
+async def handler(event):
+    if not event.text:
+        return
+
+    matches = cc_regex.findall(event.text)
+    if not matches:
+        return
+
+    for match in matches:
+        try:
+            if len(match) < 4:
+                continue
+            card_number, month, year, cvv = [m.strip() for m in match[:4]]
+            prefix6 = card_number[:6]
+
+            if not card_number.startswith('4'):
+                print(f"⛔ Non-Visa skipped: {prefix6}")
+                continue
+
+            if prefix6 in BLOCK_BINS:
+                print(f"⛔ Blocked BIN: {prefix6}")
+                continue
+
+            card_hash = hashlib.md5(card_number.encode()).hexdigest()
+            async with posted_lock:
+                if card_hash in posted:
+                    print(f"♻️ Duplicate: {prefix6}")
+                    continue
+                posted.add(card_hash)
+                with open(dup_file, "a") as f:
+                    f.write(card_hash + "\n")
+
+            full_cc = f"{card_number}|{month}|{year}|{cvv}"
+
+            async with buffer_lock:
+                pending_ccs.append(full_cc)
+                buf_len = len(pending_ccs)
+
+            print(f"📥 Buffered: {prefix6}***  [{buf_len}/{BATCH_SIZE}]")
+
+        except Exception as e:
+            print(f"❌ Parse error: {e}")
+            continue
+
+# ===== SENDER LOOP: batch full hone par flush =====
+async def sender_loop():
+    global msg_counter
+    print("📤 Sender loop started (waiting for batches...)")
+    while True:
+        try:
+            batch = []
+            async with buffer_lock:
+                if len(pending_ccs) >= BATCH_SIZE:
+                    batch = pending_ccs[:BATCH_SIZE]
+                    del pending_ccs[:BATCH_SIZE]
+
+            if batch:
+                print(f"\n📤 FLUSHING batch of {len(batch)} CCs (one-by-one)...")
+                for cc in batch:
+                    try:
+                        await client.send_message(TARGET_CHANNEL, cc)
+                        msg_counter += 1
+                        print(f"✅ SENT [{msg_counter}]: {cc[:10]}***")
+                        # ❌ koi delay nahi — turant next CC
+
+                    except FloodWaitError as e:
+                        print(f"⏳ FloodWait: {e.seconds}s")
+                        await asyncio.sleep(e.seconds + 5)
+                        try:
+                            await client.send_message(TARGET_CHANNEL, cc)
+                            msg_counter += 1
+                            print(f"✅ SENT (retry) [{msg_counter}]: {cc[:10]}***")
+                        except Exception as e2:
+                            print(f"❌ Retry failed: {e2}")
+                    except Exception as e:
+                        print(f"❌ Send error: {e}")
+
+                # ✅ Batch complete → 20s gap
+                print(f"⏳ Batch done. Waiting {GAP_DELAY}s...")
+                await asyncio.sleep(GAP_DELAY)
+                print("▶️ Ready for next batch")
+            else:
+                # Buffer full nahi hai, thoda wait karo
+                await asyncio.sleep(0.3)
+
+        except Exception as e:
+            print(f"❌ Sender loop error: {e}")
+            await asyncio.sleep(1)
+
+# ===== STARTUP MESSAGE =====
 async def send_startup_message():
     try:
         await client.send_message(
             TARGET_CHANNEL,
             "🤖 Bot is working! 🚀\n\n"
-            "✅ Successfully deployed on Railway\n"
-            "✅ Monitoring source channel\n"
-            f"✅ Sending {BATCH_SIZE} CCs per batch with {GAP_DELAY}s gap\n"
-            "✅ No deletion, no /chk"
+            f"✅ Collects {BATCH_SIZE} CCs, then flushes ALL at once\n"
+            f"✅ Waits {GAP_DELAY}s between batches\n"
+            "✅ No /chk prefix, no deletion"
         )
-        print("✅ Startup message sent to target channel!")
+        print("✅ Startup message sent!")
     except Exception as e:
-        print(f"⚠️ Could not send startup message: {e}")
-
-# ===== MESSAGE HANDLER =====
-@client.on(events.NewMessage(chats=SOURCE_CHANNEL))
-async def handler(event):
-    global msg_counter, batch_count
-    if not event.text:
-        return
-
-    print(f"\n📥 New message received!")
-    matches = cc_regex.findall(event.text)
-    if not matches:
-        print("⚠️ No CC found")
-        return
-
-    for match in matches:
-        try:
-            if len(match) >= 4:
-                card_number = match[0].strip()
-                month = match[1].strip()
-                year = match[2].strip()
-                cvv = match[3].strip()
-                full_cc = f"{card_number}|{month}|{year}|{cvv}"
-                prefix6 = card_number[:6]
-
-                print(f"🔍 Found CC: {card_number[:6]}***")
-
-                if not card_number.startswith('4'):
-                    print(f"⛔ Skipped non-Visa: {prefix6}")
-                    continue
-
-                if prefix6 in BLOCK_BINS:
-                    print(f"⛔ Skipped blocked BIN: {prefix6}")
-                    continue
-
-                card_hash = hashlib.md5(card_number.encode()).hexdigest()
-                if card_hash in posted:
-                    print(f"♻️ Duplicate skipped")
-                    continue
-
-                async with lock:
-                    posted.add(card_hash)
-                    with open(dup_file, "a") as f:
-                        f.write(card_hash + "\n")
-
-                    try:
-                        # ✅ Raw CC send (no /chk prefix, no deletion)
-                        await client.send_message(TARGET_CHANNEL, full_cc)
-                        msg_counter += 1
-                        batch_count += 1
-                        print(
-                            f"✅ SENT [{batch_count}/{BATCH_SIZE}] "
-                            f"{full_cc[:10]}*** | Total: {msg_counter}"
-                        )
-
-                        # ✅ After BATCH_SIZE messages -> wait GAP_DELAY
-                        if batch_count >= BATCH_SIZE:
-                            print(
-                                f"⏳ Batch of {BATCH_SIZE} done. "
-                                f"Waiting {GAP_DELAY}s..."
-                            )
-                            await asyncio.sleep(GAP_DELAY)
-                            batch_count = 0
-                            print("▶️ Next batch starting...")
-
-                    except FloodWaitError as e:
-                        print(f"⏳ Flood wait: {e.seconds}s")
-                        await asyncio.sleep(e.seconds + 5)
-                    except Exception as e:
-                        print(f"❌ Error: {e}")
-        except Exception as e:
-            print(f"❌ Processing error: {e}")
-            continue
+        print(f"⚠️ Startup msg failed: {e}")
 
 # ===== MAIN =====
 async def main():
@@ -141,31 +161,21 @@ async def main():
     print("🚀 BOT STARTING...")
     print("=" * 50)
 
-    try:
-        await client.start()
-        print("✅ Client started successfully!")
-    except Exception as e:
-        print(f"❌ Failed to start client: {e}")
-        sys.exit(1)
-
-    try:
-        me = await client.get_me()
-        print(f"🤖 Connected as: {me.first_name} (@{me.username})")
-    except Exception as e:
-        print(f"❌ Failed to get user info: {e}")
-        sys.exit(1)
+    await client.start()
+    me = await client.get_me()
+    print(f"🤖 Connected: {me.first_name} (@{me.username})")
 
     try:
         await client.get_entity(SOURCE_CHANNEL)
         print(f"✅ Source channel accessible: {SOURCE_CHANNEL}")
     except Exception as e:
-        print(f"⚠️ Source channel error: {e}")
+        print(f"⚠️ Source error: {e}")
 
     try:
         await client.get_entity(TARGET_CHANNEL)
         print(f"✅ Target channel accessible: {TARGET_CHANNEL}")
     except Exception as e:
-        print(f"⚠️ Target channel error: {e}")
+        print(f"⚠️ Target error: {e}")
 
     await send_startup_message()
 
@@ -173,13 +183,16 @@ async def main():
     print("🤖 BOT IS RUNNING!")
     print("=" * 50)
 
+    # Sender loop ko background me start karo
+    asyncio.create_task(sender_loop())
+
     await client.run_until_disconnected()
 
 if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        print("\n🛑 Bot stopped by user")
+        print("\n🛑 Bot stopped")
     except Exception as e:
         print(f"❌ Fatal error: {e}")
         sys.exit(1)
